@@ -113,11 +113,18 @@ test('an event survives being saved and loaded', t => {
 
 test('the host can change a graph while people vote, and only to one that exists', () => {
   const r = new Room({ code: '1', deck: cleanDeck([{ type: 'poll', text: 'Q', options: ['a', 'b'], graph: 'nope' }, { type: 'words', text: 'W' }]) });
-  assert.equal(r.d.deck[0].graph, 'peaks');
+  assert.equal(r.d.deck[0].graph, 'columns');
   const got = []; r.attach({ role: 'screen', send: m => got.push(m) });
-  r.next(); r.setGraph('rings'); r.setGraph('nope');
-  assert.deepEqual(got.at(-1), { t: 'graph', graph: 'rings' });
+  r.next(); r.setGraph('donut'); r.setGraph('nope');
+  assert.deepEqual(got.at(-1), { t: 'graph', graph: 'donut' });
   r.close(); r.next(); r.setGraph('lines');
   assert.equal(r.q.graph, undefined);
+  r.dispose();
+});
+
+test('events saved with a graph that no longer exists open with a chart that does', () => {
+  const old = ['peaks', 'rings', 'threads', 'gauges', undefined, 'pie'].map((graph, i) => ({ id: 'q' + i, type: 'poll', text: 'Q', options: ['a', 'b'], graph }));
+  const r = new Room({ code: '1', deck: old });
+  assert.deepEqual(r.d.deck.map(q => q.graph), ['columns', 'donut', 'bars', 'columns', 'columns', 'pie']);
   r.dispose();
 });

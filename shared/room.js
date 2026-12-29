@@ -2,7 +2,9 @@
 // Pure JavaScript with no Node imports, so the same code can run in a browser demo.
 
 export const COLORS = 6;
-export const GRAPHS = ['peaks', 'rings', 'threads', 'bars', 'columns', 'pie', 'donut', 'lines', 'area', 'blocks', 'bubbles', 'squares', 'gauges']; // drawn in public/graphs.js
+export const GRAPHS = ['columns', 'bars', 'pie', 'donut', 'lines', 'area']; // drawn in public/graphs.js
+const RETIRED = { rings: 'donut', threads: 'bars', blocks: 'bars', squares: 'pie' }; // events saved with an older graph get the closest chart; the rest get columns
+const graphOf = id => GRAPHS.includes(id) ? id : Object.hasOwn(RETIRED, id) ? RETIRED[id] : GRAPHS[0];
 export const MAX_PEOPLE = 3000;
 const WORDS_EACH = 3;
 const FLUSH_MS = 80;
@@ -33,7 +35,7 @@ export function cleanDeck(input) {
     const raw = (Array.isArray(q.options) ? q.options : []).slice(0, COLORS).map(o => clean(o, 60));
     out.options = raw.filter(Boolean);
     if (out.options.length < 2) throw new Error(`${at} needs at least two answers.`);
-    out.graph = GRAPHS.includes(q.graph) ? q.graph : GRAPHS[0];
+    out.graph = graphOf(q.graph);
     if (q.type === 'poll') out.hide = !!q.hide;
     else {
       if (!Number.isInteger(q.correct) || !raw[q.correct]) throw new Error(`${at} needs a correct answer marked.`);
@@ -46,11 +48,11 @@ export function cleanDeck(input) {
 
 export function sampleDeck() {
   return cleanDeck([
-    { type: 'poll', text: 'How did you get here today?', options: ['Drove', 'Train or bus', 'Walked or cycled', 'Joined from home'], graph: 'peaks' },
+    { type: 'poll', text: 'How did you get here today?', options: ['Drove', 'Train or bus', 'Walked or cycled', 'Joined from home'], graph: 'columns' },
     { type: 'words', text: 'Describe this year at work in one word' },
-    { type: 'quiz', text: 'Which planet has the shortest day?', options: ['Earth', 'Jupiter', 'Mars', 'Venus'], correct: 1, seconds: 20, graph: 'rings' },
+    { type: 'quiz', text: 'Which planet has the shortest day?', options: ['Earth', 'Jupiter', 'Mars', 'Venus'], correct: 1, seconds: 20, graph: 'donut' },
     { type: 'quiz', text: 'How many hearts does an octopus have?', options: ['One', 'Two', 'Three', 'Eight'], correct: 2, seconds: 20, graph: 'lines' },
-    { type: 'poll', text: 'What should we do more of next year?', options: ['Team days', 'Learning time', 'Demos', 'Quiet focus days', 'Volunteering'], hide: true, graph: 'threads' },
+    { type: 'poll', text: 'What should we do more of next year?', options: ['Team days', 'Learning time', 'Demos', 'Quiet focus days', 'Volunteering'], hide: true, graph: 'bars' },
   ]);
 }
 
@@ -60,7 +62,7 @@ export class Room {
       title: 'Untitled event', deck: [], people: {}, nextN: 1, answers: {}, hidden: {},
       phase: 'lobby', index: -1, openedAt: 0, deadline: 0, ...data,
     };
-    for (const q of this.d.deck) if (q.options) q.graph ??= GRAPHS[0]; // events saved before graphs could be chosen
+    for (const q of this.d.deck) if (q.options) q.graph = graphOf(q.graph);
     this.byN = new Map(Object.values(this.d.people).map(p => [p.n, p]));
     this.clients = new Set();
     this.onDirty = onDirty;

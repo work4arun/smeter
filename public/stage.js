@@ -133,19 +133,7 @@ export class Stage {
     this.graph = graph;
   }
 
-  /** A graph that is a growing disc pushes a ring of dots outward until each is called in. */
-  surround(ring, graph) {
-    ring.list.forEach((d, i) => {
-      if (d.x === null) return;
-      const th = Math.atan2(d.y - ring.y, d.x - ring.x), far = Math.hypot(d.x - ring.x, d.y - ring.y), lane = (i % 6 + 1) * 11 * this.u;
-      const rad = () => Math.max(far, graph.R + lane);
-      d.ring = d.goal = null;
-      d.pin = { get x() { return graph.x + Math.cos(th) * rad(); }, get y() { return graph.y + Math.sin(th) * rad(); }, r: Math.min(d.r, 6 * this.u) };
-    });
-    ring.list = []; ring.gone = true;
-  }
-
-  /** Any other graph: the ring's dots go back to the wave and leave from there. */
+  /** A graph takes over from a ring: its dots go back to the wave and leave from there. */
   scatter(ring) {
     for (const d of ring.list) d.ring = d.goal = null;
     ring.list = []; ring.gone = true;
