@@ -2,7 +2,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
-import { readFile, readdir, rename, writeFile } from 'node:fs/promises';
+import { readFile, readdir, rename, unlink, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { Room, sampleDeck } from '../shared/room.js';
@@ -38,6 +38,7 @@ async function save() {
     try {
       await writeFile(file + '.tmp', JSON.stringify(room), { mode: 0o600 });
       await rename(file + '.tmp', file);
+      if (rooms.get(room.d.code) !== room) await unlink(file); // deleted while it was being saved
     } catch (err) {
       dirty.add(room);
       console.error(`Could not save event ${room.d.code}: ${err.message}`);
@@ -54,6 +55,14 @@ for (const f of await readdir(DATA)) {
   catch (err) { console.error(`Skipped ${f}: ${err.message}`); }
 }
 setInterval(save, 1000).unref();
+
+/** Deletes an event for good, answers included. Its file goes first, so a failure leaves the event as it was. */
+async function deleteRoom(room) {
+  try { await unlink(path.join(DATA, `${room.d.code}.json`)); } catch (err) { if (err.code !== 'ENOENT') throw err; }
+  rooms.delete(room.d.code); dirty.delete(room);
+  for (const c of room.clients) c.send({ t: 'error', error: 'This event was deleted.', fatal: true });
+  room.dispose(); room.onDirty = () => {};
+}
 
 const keyOk = (room, key) => {
   const a = Buffer.from(String(key ?? '')), b = Buffer.from(room.d.key);
@@ -110,7 +119,7 @@ async function api(req, res, url) {
     return json(res, 200, { events: events.sort((a, b) => b.made - a.made), risk });
   }
   if (url.pathname === '/api/events' && req.method === 'POST') {
-    if (rooms.size >= MAX_EVENTS) return json(res, 507, { error: 'This server is holding too many events. Delete old files in its data folder.' });
+    if (rooms.size >= MAX_EVENTS) return json(res, 507, { error: 'This server is holding too many events. Delete old events first.' });
     let code;
     do code = String(randomInt(100000, 1000000)); while (rooms.has(code));
     const room = addRoom({ code, key: randomBytes(16).toString('hex'), title: 'Company event', made: Date.now(), deck: sampleDeck() });
@@ -120,6 +129,7 @@ async function api(req, res, url) {
   const m = url.pathname.match(/^\/api\/events\/(\d{6})$/);
   const room = m && rooms.get(m[1]);
   if (!room) return json(res, 404, { error: 'This event was not found.' });
+  if (req.method === 'DELETE') { await deleteRoom(room); return json(res, 200, {}); }
   if (req.method === 'PUT') {
     try { const b = await body(req); room.setDeck(b.title, b.deck); }
     catch (err) { return json(res, 400, { error: err.message }); }

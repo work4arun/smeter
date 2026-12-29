@@ -57,7 +57,11 @@ async function home(error) {
     el('button', { className: 'btn main', onclick: async () => {
       try { location.href = `${base}/host/${(await call('POST', '/api/events', {})).code}`; } catch (err) { home(err.message); }
     } }, 'Create event'),
-    events.length > 0 && el('ul', { className: 'events' }, events.map(e => el('li', {}, el('a', { href: `${base}/host/${e.code}` }, e.title, el('span', {}, e.code)))))));
+    events.length > 0 && el('ul', { className: 'events' }, events.map(e => el('li', {}, el('a', { href: `${base}/host/${e.code}` }, e.title, el('span', {}, e.code)),
+      el('button', { className: 'btn', 'aria-label': `Delete ${e.title}, ${e.code}`, onclick: async () => {
+        if (!confirm(`Delete "${e.title}" (${e.code})? Its questions and answers will be gone for good.`)) return;
+        try { await call('DELETE', `/api/events/${e.code}`); home(); } catch (err) { home(err.message); }
+      } }, 'Delete'))))));
 }
 
 async function event() {
