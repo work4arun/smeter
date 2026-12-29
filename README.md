@@ -21,9 +21,9 @@ To see it alone, press **Rehearse with 150 pretend people**, then **Start**. **R
 
 The host pages need a username and password. The first time you open the site, it asks you to create them. This works once, and then the page only lets you sign in.
 
-After you deploy, open the site straight away, because whoever opens it first can create the login. To avoid that moment, set `ADMIN_USER` and `ADMIN_PASSWORD` on the server instead. Keep `DATA_DIR` on a disk that survives a redeploy: if it is wiped, your events are lost and the setup page opens again.
+After you deploy, open the site straight away, because whoever opens it first can create the login. To avoid that moment, set `ADMIN_USER` and `ADMIN_PASSWORD` on the server instead. Events are kept outside the app's folder, so updating the app does not touch them (see `DATA_DIR` below).
 
-To change the login later, run `npm run admin`. Only a salted hash is saved, in `data/admin.json`, which Git ignores.
+To change the login later, run `npm run admin`. Only a salted hash is saved, in `admin.json` next to the events.
 
 Phones need only the 6-digit code. The big screen's link holds a key that can move the event along, so don't share it with the audience.
 
@@ -34,9 +34,9 @@ Phones need only the 6-digit code. The big screen's link holds a key that can mo
 | `PORT` | Port to listen on | 3000 |
 | `PUBLIC_URL` | The app's full address, such as `https://live.example.com` or `https://example.com/meter`. Needed when the app lives under a path like `/meter` | worked out from the request |
 | `ADMIN_USER`, `ADMIN_PASSWORD` | Admin login to use instead of the setup page. Replaces a saved one | `admin`, none |
-| `DATA_DIR` | Where events are saved, one JSON file each | `data/` |
+| `DATA_DIR` | Where events and the admin login are saved, one JSON file per event. Never put it inside the app's folder | `.sasmeter` in the home folder of the user running the app |
 
-Run one copy of the server only. Live events are held in its memory and saved to `DATA_DIR` every second, so a restart carries on where it stopped. A host for the internet must allow WebSockets and keep that folder.
+Run one copy of the server only. Live events are held in its memory and saved to `DATA_DIR` every second, so a restart carries on where it stopped. A host for the internet must allow WebSockets and keep that folder. In a container, attach a volume and point `DATA_DIR` at it. If an update could delete the events, the host page and the server log say so.
 
 To run it under a path of an existing site, set `PUBLIC_URL` to the full address with the path and pass everything under that path to the app, WebSockets included. No code needs changing.
 
@@ -50,6 +50,8 @@ To run it under a path of an existing site, set `PUBLIC_URL` to the full address
 - `shared/room.js`: the rules of an event
 - `server/index.js`: web server, live connections and saving
 - `server/auth.js`: the admin login
+- `server/storage.js`: where events are kept
+- `tools/keep-events.sh`: finds events on a server that an older version saved inside its own folder, and moves them to safety
 - `public/stage.js`: how the dots move and are drawn
 - `public/graphs.js`: the graphs, and how to add another
 - `public/screen.js`: what each moment on the big screen looks like

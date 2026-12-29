@@ -1,5 +1,5 @@
 // The admin account that protects the host pages. The password is never stored, only a
-// salted hash of it, in data/admin.json, which stays out of the code repository.
+// salted hash of it, in admin.json next to the saved events, which stays out of the code repository.
 import path from 'node:path';
 import { createHmac, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
