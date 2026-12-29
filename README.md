@@ -32,11 +32,13 @@ Phones need only the 6-digit code. The big screen's link holds a key that can mo
 | Variable | Meaning | Default |
 |---|---|---|
 | `PORT` | Port to listen on | 3000 |
-| `PUBLIC_URL` | Address phones should use, such as `https://live.example.com` | worked out from the request |
+| `PUBLIC_URL` | The app's full address, such as `https://live.example.com` or `https://example.com/meter`. Needed when the app lives under a path like `/meter` | worked out from the request |
 | `ADMIN_USER`, `ADMIN_PASSWORD` | Admin login to use instead of the setup page. Replaces a saved one | `admin`, none |
 | `DATA_DIR` | Where events are saved, one JSON file each | `data/` |
 
 Run one copy of the server only. Live events are held in its memory and saved to `DATA_DIR` every second, so a restart carries on where it stopped. A host for the internet must allow WebSockets and keep that folder.
+
+To run it under a path of an existing site, set `PUBLIC_URL` to the full address with the path and pass everything under that path to the app, WebSockets included. No code needs changing.
 
 ## Test it
 

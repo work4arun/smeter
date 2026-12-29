@@ -1,7 +1,7 @@
-import { connect, el } from '/net.js';
-import { mountScreen, nextLabel } from '/screen.js';
-import { GRAPHS, thumbnail } from '/graphs.js';
-import { COLORS } from '/stage.js';
+import { base, connect, el } from './net.js';
+import { mountScreen, nextLabel } from './screen.js';
+import { GRAPHS, thumbnail } from './graphs.js';
+import { COLORS } from './stage.js';
 
 const root = document.getElementById('host');
 const KINDS = { poll: 'Poll', words: 'Word cloud', quiz: 'Quiz question' };
@@ -12,18 +12,18 @@ const graphTiles = (chosen, pick) => el('div', { className: 'graphs' }, Object.e
   return b;
 }));
 const KIND_COLOR = { poll: 0, words: 2, quiz: 4 };
-const code = location.pathname.match(/^\/host\/(\d{6})$/)?.[1];
+const code = location.pathname.match(/\/host\/(\d{6})$/)?.[1];
 try { localStorage.removeItem('sas-events'); } catch {} // older versions kept host links in the browser
 
 const call = async (method, url, body) => {
   let r, b;
-  try { r = await fetch(url, { method, headers: { 'content-type': 'application/json' }, body: body && JSON.stringify(body) }); b = await r.json(); }
+  try { r = await fetch(base + url, { method, headers: { 'content-type': 'application/json' }, body: body && JSON.stringify(body) }); b = await r.json(); }
   catch { throw new Error('The server did not answer. Check that it is running.'); }
   if (!r.ok) throw Object.assign(new Error(b.error), { status: r.status, setup: b.setup });
   return b;
 };
 const open = () => (code ? event() : home());
-const signOut = () => el('button', { className: 'btn', onclick: async () => { try { await call('POST', '/api/logout'); } finally { location.href = '/host'; } } }, 'Sign out');
+const signOut = () => el('button', { className: 'btn', onclick: async () => { try { await call('POST', '/api/logout'); } finally { location.href = `${base}/host`; } } }, 'Sign out');
 open();
 
 /** Asks for the admin login. first: nobody has created it yet, so this creates it. */
@@ -42,7 +42,7 @@ function signIn(first) {
   } }, el('h1', {}, first ? 'Create your admin login' : 'Sign in to host'),
   first && el('p', {}, 'You only do this once. You will use it to create and run events.'),
   el('label', {}, 'Username', user), el('label', {}, 'Password', password, first && el('small', {}, 'At least 6 characters')), first && el('label', {}, 'Password again', again), error, go,
-  !first && el('p', { className: 'aside' }, 'Joining an event? ', el('a', { href: '/' }, 'Enter your code instead'))));
+  !first && el('p', { className: 'aside' }, 'Joining an event? ', el('a', { href: `${base}/` }, 'Enter your code instead'))));
   user.focus();
 }
 
@@ -54,9 +54,9 @@ async function home(error) {
     el('p', {}, events.length ? 'Pick one to edit or run, or start a new one.' : 'Create an event to get a join code. It starts with a few sample questions you can change.'),
     error && el('p', { className: 'error', role: 'alert' }, error),
     el('button', { className: 'btn main', onclick: async () => {
-      try { location.href = `/host/${(await call('POST', '/api/events', {})).code}`; } catch (err) { home(err.message); }
+      try { location.href = `${base}/host/${(await call('POST', '/api/events', {})).code}`; } catch (err) { home(err.message); }
     } }, 'Create event'),
-    events.length > 0 && el('ul', { className: 'events' }, events.map(e => el('li', {}, el('a', { href: `/host/${e.code}` }, e.title, el('span', {}, e.code)))))));
+    events.length > 0 && el('ul', { className: 'events' }, events.map(e => el('li', {}, el('a', { href: `${base}/host/${e.code}` }, e.title, el('span', {}, e.code)))))));
 }
 
 async function event() {
@@ -71,7 +71,7 @@ async function event() {
   const livePane = el('section', { className: 'live' }), errorBox = el('p', { className: 'error', role: 'alert', hidden: true });
   const stageBox = el('div', { 'aria-label': 'Live preview of the big screen' });
   const listPane = el('div'), formPane = el('div'), edit = el('section', { className: 'edit' }, listPane, formPane);
-  root.replaceChildren(el('div', { className: 'head' }, title, saved, el('a', { className: 'btn', href: '/host' }, 'All events'), signOut()), el('section', { className: 'show' }, el('div', { className: 'preview' }, stageBox), livePane), errorBox, edit);
+  root.replaceChildren(el('div', { className: 'head' }, title, saved, el('a', { className: 'btn', href: `${base}/host` }, 'All events'), signOut()), el('section', { className: 'show' }, el('div', { className: 'preview' }, stageBox), livePane), errorBox, edit);
 
   // ---- saving, a moment after the last change --------------------------------
   let timer, pending = false;
@@ -135,7 +135,7 @@ async function event() {
       results,
       tiles,
       el('div', { className: 'tools' },
-        el('a', { className: 'btn', href: `/screen/${code}#${key}`, target: 'sas-screen' }, 'Open the big screen'),
+        el('a', { className: 'btn', href: `${base}/screen/${code}#${key}`, target: 'sas-screen' }, 'Open the big screen'),
         preview.stage.calm && btn('motion', 'Turn on animation', () => { preview.stage.allowMotion(); drawLive(); }),
         lobby && btn('bots', 'Rehearse with 150 pretend people', () => conn.send({ t: 'bots', count: 150 })),
         !lobby && btn('reset', restartArmed ? 'Press again to clear all answers' : 'Restart event', () => {

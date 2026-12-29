@@ -29,7 +29,8 @@ export async function setAdmin(dir, user, password) {
   await rename(file + '.tmp', file);
 }
 
-export async function createAuth(dir, env = process.env) {
+/** base is the path the app lives under, such as /meter, so that its cookie stays there. */
+export async function createAuth(dir, env = process.env, base = '') {
   const file = path.join(dir, 'admin.json');
   // Read each time, so a changed password works without a restart. null: no login has been created yet.
   // Any other problem with the file is an error, so a damaged file never reopens the setup page.
@@ -48,7 +49,7 @@ export async function createAuth(dir, env = process.env) {
 
   const wrong = new Map(); // address -> times of recent wrong passwords
   const sign = (until, secret) => createHmac('sha256', secret).update(String(until)).digest('hex');
-  const cookie = (value, seconds, secure) => `${COOKIE}=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${seconds}${secure ? '; Secure' : ''}`;
+  const cookie = (value, seconds, secure) => `${COOKIE}=${value}; Path=${base || '/'}; HttpOnly; SameSite=Strict; Max-Age=${seconds}${secure ? '; Secure' : ''}`;
 
   const session = async secure => { const until = Date.now() + DAYS * 86_400_000; return cookie(`${until}.${sign(until, (await admin()).secret)}`, DAYS * 86_400, secure); };
 
