@@ -6,6 +6,7 @@ import { mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { Room, sampleDeck } from '../shared/room.js';
+import { createAuth } from './auth.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLIC = path.join(root, 'public');
@@ -43,6 +44,7 @@ async function save() {
 }
 
 await mkdir(DATA, { recursive: true });
+const auth = await createAuth(DATA);
 for (const f of await readdir(DATA)) {
   if (!/^\d{6}\.json$/.test(f)) continue;
   try { addRoom(JSON.parse(await readFile(path.join(DATA, f), 'utf8'))); }
@@ -90,22 +92,35 @@ async function body(req) {
 
 async function api(req, res, url) {
   if (url.pathname === '/api/info') return json(res, 200, { join: joinBase(req) });
+  const secure = req.headers['x-forwarded-proto'] === 'https';
+  if (url.pathname === '/api/login' && req.method === 'POST') {
+    const b = await body(req).catch(() => null), r = await auth.login(b?.user, b?.password, req.socket.remoteAddress, secure);
+    if (r.error) return json(res, r.status, { error: r.error });
+    res.setHeader('Set-Cookie', r.cookie);
+    return json(res, 200, {});
+  }
+  if (url.pathname === '/api/logout' && req.method === 'POST') { res.setHeader('Set-Cookie', auth.signOut(secure)); return json(res, 200, {}); }
+  if (!await auth.signedIn(req)) return json(res, 401, { error: 'You are signed out. Reload this page to sign in again.' });
+  if (url.pathname === '/api/events' && req.method === 'GET') {
+    const events = [...rooms.values()].map(({ d }) => ({ code: d.code, title: d.title, made: d.made ?? 0 }));
+    return json(res, 200, { events: events.sort((a, b) => b.made - a.made) });
+  }
   if (url.pathname === '/api/events' && req.method === 'POST') {
     if (rooms.size >= MAX_EVENTS) return json(res, 507, { error: 'This server is holding too many events. Delete old files in its data folder.' });
     let code;
     do code = String(randomInt(100000, 1000000)); while (rooms.has(code));
-    const room = addRoom({ code, key: randomBytes(16).toString('hex'), title: 'Company event', deck: sampleDeck() });
+    const room = addRoom({ code, key: randomBytes(16).toString('hex'), title: 'Company event', made: Date.now(), deck: sampleDeck() });
     dirty.add(room);
-    return json(res, 201, { code, key: room.d.key });
+    return json(res, 201, { code });
   }
   const m = url.pathname.match(/^\/api\/events\/(\d{6})$/);
   const room = m && rooms.get(m[1]);
-  if (!room || !keyOk(room, req.headers['x-host-key'])) return json(res, 404, { error: 'This event was not found, or the host link is wrong.' });
+  if (!room) return json(res, 404, { error: 'This event was not found.' });
   if (req.method === 'PUT') {
     try { const b = await body(req); room.setDeck(b.title, b.deck); }
     catch (err) { return json(res, 400, { error: err.message }); }
   } else if (req.method !== 'GET') return json(res, 405, { error: 'Not allowed.' });
-  json(res, 200, { title: room.d.title, deck: room.d.deck });
+  json(res, 200, { title: room.d.title, deck: room.d.deck, key: room.d.key });
 }
 
 function pageFor(p) {
@@ -194,6 +209,7 @@ server.on('error', err => {
 });
 server.listen(PORT, () => {
   console.log(`SASMeter is running.\n  Host page:   http://localhost:${PORT}/host\n  Phones join: ${joinBase({ headers: { host: 'localhost' } })}`);
+  if (auth.made) console.log(`\n  Your admin login, shown only this once:\n  Username: ${auth.made.user}\n  Password: ${auth.made.password}\n  To choose your own, run: npm run admin`);
 });
 
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, async () => { while (saving) await new Promise(r => setTimeout(r, 20)); await save(); process.exit(0); });

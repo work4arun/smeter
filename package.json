@@ -8,7 +8,8 @@
   "scripts": {
     "start": "node server/index.js",
     "test": "node --test test/*.test.js",
-    "crowd": "node tools/crowd.js"
+    "crowd": "node tools/crowd.js",
+    "admin": "node tools/admin.js"
   },
   "dependencies": { "ws": "^8.18.0" }
 }

@@ -12,39 +12,52 @@ const graphTiles = (chosen, pick) => el('div', { className: 'graphs' }, Object.e
   return b;
 }));
 const KIND_COLOR = { poll: 0, words: 2, quiz: 4 };
-const mineList = () => { try { return JSON.parse(localStorage.getItem('sas-events')) ?? []; } catch { return []; } };
-const remember = (code, key, title) => { try { localStorage.setItem('sas-events', JSON.stringify([{ code, key, title }, ...mineList().filter(e => e.code !== code)].slice(0, 30))); } catch {} };
+const code = location.pathname.match(/^\/host\/(\d{6})$/)?.[1];
+try { localStorage.removeItem('sas-events'); } catch {} // older versions kept host links in the browser
 
-const code = location.pathname.match(/^\/host\/(\d{6})$/)?.[1], key = location.hash.slice(1);
-code ? event() : home();
+const call = async (method, url, body) => {
+  let r, b;
+  try { r = await fetch(url, { method, headers: { 'content-type': 'application/json' }, body: body && JSON.stringify(body) }); b = await r.json(); }
+  catch { throw new Error('The server did not answer. Check that it is running.'); }
+  if (!r.ok) throw Object.assign(new Error(b.error), { status: r.status });
+  return b;
+};
+const open = () => (code ? event() : home());
+const signOut = () => el('button', { className: 'btn', onclick: async () => { try { await call('POST', '/api/logout'); } finally { location.href = '/host'; } } }, 'Sign out');
+open();
 
-function home(error) {
-  const list = mineList();
-  root.replaceChildren(el('div', { className: 'stack' }, el('h1', {}, 'Your events'),
-    el('p', {}, list.length ? 'Pick one to edit or run, or start a new one.' : 'Create an event to get a join code. It starts with a few sample questions you can change.'),
+function signIn() {
+  const user = el('input', { name: 'username', autocomplete: 'username', autocapitalize: 'none', spellcheck: false, required: true });
+  const password = el('input', { name: 'password', type: 'password', autocomplete: 'current-password', required: true });
+  const error = el('p', { className: 'error', role: 'alert', hidden: true }), go = el('button', { className: 'btn main' }, 'Sign in');
+  root.replaceChildren(el('form', { className: 'signin', onsubmit: async e => {
+    e.preventDefault();
+    go.disabled = true; error.hidden = true;
+    try { await call('POST', '/api/login', { user: user.value, password: password.value }); return open(); }
+    catch (err) { error.textContent = err.message; error.hidden = false; go.disabled = false; password.select(); }
+  } }, el('h1', {}, 'Sign in to host'), el('label', {}, 'Username', user), el('label', {}, 'Password', password), error, go,
+  el('p', {}, 'Joining an event? ', el('a', { href: '/' }, 'Enter your code instead'))));
+  user.focus();
+}
+
+async function home(error) {
+  let events = [];
+  try { ({ events } = await call('GET', '/api/events')); }
+  catch (err) { if (err.status === 401) return signIn(); error = err.message; }
+  root.replaceChildren(el('div', { className: 'head' }, el('h1', { className: 'grow' }, 'Your events'), signOut()), el('div', { className: 'stack' },
+    el('p', {}, events.length ? 'Pick one to edit or run, or start a new one.' : 'Create an event to get a join code. It starts with a few sample questions you can change.'),
     error && el('p', { className: 'error', role: 'alert' }, error),
     el('button', { className: 'btn main', onclick: async () => {
-      try {
-        const r = await fetch('/api/events', { method: 'POST' }), b = await r.json();
-        if (!r.ok) return home(b.error);
-        remember(b.code, b.key, 'Company event');
-        location.href = `/host/${b.code}#${b.key}`;
-      } catch { home('The server did not answer. Check that it is running.'); }
+      try { location.href = `/host/${(await call('POST', '/api/events', {})).code}`; } catch (err) { home(err.message); }
     } }, 'Create event'),
-    list.length > 0 && el('ul', { className: 'events' }, list.map(e => el('li', {}, el('a', { href: `/host/${e.code}#${e.key}` }, e.title, el('span', {}, e.code)))))));
+    events.length > 0 && el('ul', { className: 'events' }, events.map(e => el('li', {}, el('a', { href: `/host/${e.code}` }, e.title, el('span', {}, e.code)))))));
 }
 
 async function event() {
-  const call = async (method, body) => {
-    const r = await fetch(`/api/events/${code}`, { method, headers: { 'x-host-key': key, 'content-type': 'application/json' }, body: body && JSON.stringify(body) });
-    const b = await r.json();
-    if (!r.ok) throw new Error(b.error);
-    return b;
-  };
   let data, join;
-  try { [data, { join }] = await Promise.all([call('GET'), fetch('/api/info').then(r => r.json())]); }
-  catch (err) { return home(err.message); }
-  remember(code, key, data.title);
+  try { [data, { join }] = await Promise.all([call('GET', `/api/events/${code}`), call('GET', '/api/info')]); }
+  catch (err) { return err.status === 401 ? signIn() : home(err.message); }
+  const { key } = data;
 
   let deck = data.deck, at = 0, s = null, votes = new Map(), words = new Map(), voters = new Set(), people = 0;
   const title = el('input', { className: 't', value: data.title, 'aria-label': 'Event name', maxLength: 80, oninput: () => later() });
@@ -52,7 +65,7 @@ async function event() {
   const livePane = el('section', { className: 'live' }), errorBox = el('p', { className: 'error', role: 'alert', hidden: true });
   const stageBox = el('div', { 'aria-label': 'Live preview of the big screen' });
   const listPane = el('div'), formPane = el('div'), edit = el('section', { className: 'edit' }, listPane, formPane);
-  root.replaceChildren(el('div', { className: 'head' }, title, saved, el('a', { className: 'btn', href: '/host' }, 'All events')), el('section', { className: 'show' }, el('div', { className: 'preview' }, stageBox), livePane), errorBox, edit);
+  root.replaceChildren(el('div', { className: 'head' }, title, saved, el('a', { className: 'btn', href: '/host' }, 'All events'), signOut()), el('section', { className: 'show' }, el('div', { className: 'preview' }, stageBox), livePane), errorBox, edit);
 
   // ---- saving, a moment after the last change --------------------------------
   let timer, pending = false;
@@ -61,10 +74,9 @@ async function event() {
     clearTimeout(timer);
     const sent = JSON.stringify(deck);
     try {
-      const b = await call('PUT', { title: title.value, deck });
+      const b = await call('PUT', `/api/events/${code}`, { title: title.value, deck });
       if (sent === JSON.stringify(deck)) { deck.forEach((q, i) => { q.id = b.deck[i].id; }); pending = false; saved.textContent = 'Saved'; }
       errorBox.hidden = true;
-      remember(code, key, title.value);
     } catch (err) { saved.textContent = 'Not saved yet'; errorBox.textContent = err.message; errorBox.hidden = false; }
     drawLive();
     return !pending;

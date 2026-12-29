@@ -57,3 +57,11 @@ a { color: var(--accent); }
 .graphs button[aria-pressed=true] { border-color: var(--accent); box-shadow: inset 0 0 0 1.5px var(--accent); font-weight: 600; }
 .graphs canvas { width: 100%; max-width: 128px; aspect-ratio: 16 / 9; }
 .pickgraph { display: grid; gap: 8px; }
+
+.head .grow { flex: 1; }
+.signin { max-width: 380px; margin: 9vh auto 0; display: grid; gap: 18px; }
+.signin h1 { margin-bottom: 6px; }
+.signin label { display: grid; gap: 7px; font-weight: 600; }
+.signin input { border: 1.5px solid #B9C0CF; border-radius: 8px; padding: 12px 13px; font-weight: 400; background: #fff; }
+.signin .btn { padding: 14px; font-size: 18px; }
+.signin p:last-child { color: var(--soft); }
