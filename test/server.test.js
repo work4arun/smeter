@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import WebSocket from 'ws';
@@ -39,6 +39,35 @@ test('host pages need the admin login, phones do not', async t => {
   assert.ok(!(await readFile(path.join(dir, 'admin.json'), 'utf8')).includes(PASSWORD));
   await setAdmin(dir, 'admin', 'another-password');
   assert.equal((await fetch(B + '/api/events', as)).status, 401, 'a new password signs everyone out');
+});
+
+test('deleting an event removes only that one, for good, and tells its big screen', async t => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'sas-')), port = PORT + 285, at = `http://localhost:${port}`;
+  const start = async () => { const s = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, PORT: port, DATA_DIR: dir, ADMIN_PASSWORD: PASSWORD } }); await new Promise(r => s.stdout.once('data', r)); return s; };
+  const end = s => new Promise(r => { s.once('exit', r); s.kill('SIGTERM'); });
+  let server = await start();
+  t.after(async () => { await end(server); await rm(dir, { recursive: true }); });
+  const headers = { cookie: (await fetch(at + '/api/login', { method: 'POST', body: JSON.stringify({ user: 'admin', password: PASSWORD }) })).headers.get('set-cookie').split(';')[0] };
+  const make = async () => (await (await fetch(at + '/api/events', { method: 'POST', headers })).json()).code;
+  const codes = async () => (await (await fetch(at + '/api/events', { headers })).json()).events.map(e => e.code);
+  const keep = await make(), old = await make();
+  const { key } = await (await fetch(`${at}/api/events/${old}`, { headers })).json();
+  const ws = new WebSocket(at.replace('http', 'ws') + '/ws'), got = [];
+  ws.on('message', m => got.push(JSON.parse(m)));
+  await new Promise(r => ws.on('open', r)); ws.send(JSON.stringify({ t: 'hello', role: 'screen', code: old, key }));
+  while (!got.length) await new Promise(r => setTimeout(r, 10));
+  ws.send(JSON.stringify({ t: 'bots', count: 50 })); // still busy, and still being saved, when it is deleted
+  await new Promise(r => setTimeout(r, 1100));
+
+  assert.equal((await fetch(`${at}/api/events/${old}`, { method: 'DELETE' })).status, 401);
+  assert.equal((await fetch(`${at}/api/events/${old}`, { method: 'DELETE', headers })).status, 200);
+  assert.equal((await fetch(`${at}/api/events/${old}`, { method: 'DELETE', headers })).status, 404);
+  assert.deepEqual(await codes(), [keep]);
+  await new Promise(r => setTimeout(r, 1500));
+  assert.match(got.at(-1).error, /deleted/); ws.close();
+  await end(server); server = await start();
+  assert.deepEqual(await codes(), [keep]);
+  assert.deepEqual((await readdir(dir)).sort(), [`${keep}.json`, 'admin.json'].sort());
 });
 
 test('the first admin login can be created once, by one person', async t => {

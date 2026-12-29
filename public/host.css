@@ -9,7 +9,8 @@ a { color: var(--accent); }
 .btn:disabled { opacity: .45; cursor: default; }
 .stack { display: grid; gap: 16px; justify-items: start; }
 .events { list-style: none; padding: 0; width: 100%; max-width: 560px; }
-.events a { display: flex; justify-content: space-between; padding: 16px 0; border-bottom: 1.5px solid #C6CCD8; font-weight: 700; font-size: 18px; color: var(--ink); }
+.events li { display: flex; align-items: center; gap: 16px; border-bottom: 1.5px solid #C6CCD8; }
+.events a { flex: 1; min-width: 0; display: flex; justify-content: space-between; gap: 16px; padding: 16px 0; font-weight: 700; font-size: 18px; color: var(--ink); }
 .head { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin-bottom: 24px; }
 .head .t { flex: 1 1 300px; font-weight: 700; letter-spacing: -.02em; font-size: 30px; background: none; border: 0; border-bottom: 2px solid transparent; padding: 4px 0; min-width: 0; }
 .head input.t:hover { border-color: #C6CCD8; }
