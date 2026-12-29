@@ -4,8 +4,9 @@ import path from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 import { setAdmin } from '../server/auth.js';
+import { openStorage } from '../server/storage.js';
 
-const dir = process.env.DATA_DIR || path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'data');
+const dir = (await openStorage(path.join(path.dirname(fileURLToPath(import.meta.url)), '..'))).dir;
 const ask = createInterface({ input: process.stdin, output: process.stdout });
 const lines = ask[Symbol.asyncIterator]();
 const question = async text => { process.stdout.write(text); return (await lines.next()).value ?? ''; };

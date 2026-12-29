@@ -2,22 +2,23 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
-import { mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises';
+import { readFile, readdir, rename, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { Room, sampleDeck } from '../shared/room.js';
 import { createAuth } from './auth.js';
+import { openStorage } from './storage.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLIC = path.join(root, 'public');
-const DATA = process.env.DATA_DIR || path.join(root, 'data');
+const { dir: DATA, moved, risk } = await openStorage(root); // outside the app's folder, so an update cannot delete events
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC_URL = (process.env.PUBLIC_URL ?? '').trim().replace(/\/+$/, '');
 if (PUBLIC_URL && !/^https?:\/\/[^/]/.test(PUBLIC_URL)) { console.error('PUBLIC_URL must be a full address, such as https://example.com/meter'); process.exit(1); }
 const BASE = PUBLIC_URL ? new URL(PUBLIC_URL).pathname.replace(/\/+$/, '') : ''; // such as /meter when the app shares a site
 const MAX_EVENTS = 500;
 
-// ---- events, kept in memory and saved to data/<code>.json ----------------
+// ---- events, kept in memory and saved to <storage>/<code>.json -----------
 const rooms = new Map();
 const dirty = new Set();
 
@@ -46,7 +47,6 @@ async function save() {
   saving = false;
 }
 
-await mkdir(DATA, { recursive: true });
 const auth = await createAuth(DATA, process.env, BASE), first = await auth.needsSetup();
 for (const f of await readdir(DATA)) {
   if (!/^\d{6}\.json$/.test(f)) continue;
@@ -107,7 +107,7 @@ async function api(req, res, url) {
   if (!await auth.signedIn(req)) return json(res, 401, { error: 'You are signed out. Reload this page to sign in again.', setup: await auth.needsSetup() });
   if (url.pathname === '/api/events' && req.method === 'GET') {
     const events = [...rooms.values()].map(({ d }) => ({ code: d.code, title: d.title, made: d.made ?? 0 }));
-    return json(res, 200, { events: events.sort((a, b) => b.made - a.made) });
+    return json(res, 200, { events: events.sort((a, b) => b.made - a.made), risk });
   }
   if (url.pathname === '/api/events' && req.method === 'POST') {
     if (rooms.size >= MAX_EVENTS) return json(res, 507, { error: 'This server is holding too many events. Delete old files in its data folder.' });
@@ -223,6 +223,8 @@ server.on('error', err => {
 });
 server.listen(PORT, () => {
   console.log(`SASMeter is running.\n  Host page:   http://localhost:${PORT}/host\n  Phones join: ${joinBase({ headers: { host: 'localhost' } })}`);
+  console.log(`  Saved in:    ${DATA} (${rooms.size} ${rooms.size === 1 ? 'event' : 'events'}${moved ? ', brought over from the app folder' : ''})`);
+  if (risk) console.warn(`\n  WARNING: ${risk}`);
   if (first) console.log('\n  Open the host page now to create your admin login. Whoever opens it first can create it.');
 });
 

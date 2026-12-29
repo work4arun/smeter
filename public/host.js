@@ -47,12 +47,13 @@ function signIn(first) {
 }
 
 async function home(error) {
-  let events = [];
-  try { ({ events } = await call('GET', '/api/events')); }
+  let events = [], risk = '';
+  try { ({ events, risk } = await call('GET', '/api/events')); }
   catch (err) { if (err.status === 401) return signIn(err.setup); error = err.message; }
   root.replaceChildren(el('div', { className: 'head' }, el('h1', { className: 'grow' }, 'Your events'), signOut()), el('div', { className: 'stack' },
     el('p', {}, events.length ? 'Pick one to edit or run, or start a new one.' : 'Create an event to get a join code. It starts with a few sample questions you can change.'),
     error && el('p', { className: 'error', role: 'alert' }, error),
+    risk && el('p', { className: 'error' }, risk),
     el('button', { className: 'btn main', onclick: async () => {
       try { location.href = `${base}/host/${(await call('POST', '/api/events', {})).code}`; } catch (err) { home(err.message); }
     } }, 'Create event'),
