@@ -51,6 +51,6 @@ To run it under a path of an existing site, set `PUBLIC_URL` to the full address
 - `server/index.js`: web server, live connections and saving
 - `server/auth.js`: the admin login
 - `public/stage.js`: how the dots move and are drawn
-- `public/graphs.js`: the seven graphs, and how to add another
+- `public/graphs.js`: the graphs, and how to add another
 - `public/screen.js`: what each moment on the big screen looks like
 - `public/phone.js`, `public/host.js`: the audience and host pages

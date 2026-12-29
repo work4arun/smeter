@@ -115,7 +115,7 @@ test('the host can change a graph while people vote, and only to one that exists
   const r = new Room({ code: '1', deck: cleanDeck([{ type: 'poll', text: 'Q', options: ['a', 'b'], graph: 'nope' }, { type: 'words', text: 'W' }]) });
   assert.equal(r.d.deck[0].graph, 'peaks');
   const got = []; r.attach({ role: 'screen', send: m => got.push(m) });
-  r.next(); r.setGraph('rings'); r.setGraph('pie');
+  r.next(); r.setGraph('rings'); r.setGraph('nope');
   assert.deepEqual(got.at(-1), { t: 'graph', graph: 'rings' });
   r.close(); r.next(); r.setGraph('lines');
   assert.equal(r.q.graph, undefined);

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { GRAPHS, countsOverTime, makeGraph, soften, spread } from '../public/graphs.js';
+import { GRAPHS, GROUPS, countsOverTime, makeGraph, outOf100, soften, spread } from '../public/graphs.js';
 import { GRAPHS as ALLOWED } from '../shared/room.js';
 
 const COLORS = ['#112233', '#445566', '#778899'];
@@ -17,6 +17,18 @@ const pen = () => new Proxy({}, {
 for (const m of ['moveTo', 'lineTo', 'bezierCurveTo']) Path2D.prototype[m] = (...a) => check(a);
 
 test('the server and the screen know the same graphs', () => assert.deepEqual(Object.keys(GRAPHS), ALLOWED));
+
+test('the host can find every graph once in the lists', () => assert.deepEqual(Object.values(GROUPS).flat(), Object.keys(GRAPHS)));
+
+test('a hundred squares always add up to 100 and stay within one of the real share', () => {
+  assert.deepEqual(outOf100([1, 1, 1]), [34, 33, 33]);
+  assert.deepEqual(outOf100([0, 0]), [0, 0]);
+  for (const c of [[1, 0, 6], [7, 11, 13, 2, 0, 5], [499, 1], [83, 83, 84, 83, 83, 84]]) {
+    const n = c.reduce((a, b) => a + b), out = outOf100(c);
+    assert.equal(out.reduce((a, b) => a + b), 100);
+    out.forEach((v, a) => assert.ok(Math.abs(v - c[a] / n * 100) < 1));
+  }
+});
 
 test('counts follow the order votes came in', () => assert.deepEqual(countsOverTime([0, 1, 1], 2), [[0, 0], [1, 0], [1, 1], [1, 2]]));
 
@@ -45,7 +57,7 @@ for (const id of Object.keys(GRAPHS)) test(`${id}: no votes, one vote, a changed
 });
 
 test('the edge of the rings and the end of the lines are the exact result', () => {
-  for (const id of ['rings', 'lines']) {
+  for (const id of ['rings', 'lines', 'area']) {
     const g = makeGraph(id, COLORS);
     g.setVotes(votes(Array.from({ length: 200 }, (_, i) => (i * i) % 3))); run(g, 600);
     assert.deepEqual(g.at(g.shown), g.counts.at(-1).map(c => c / 200));
