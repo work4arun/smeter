@@ -172,6 +172,7 @@ wss.on('connection', ws => {
     else if (m.t === 'reset') room.reset();
     else if (m.t === 'bots') room.addBots(m.count);
     else if (m.t === 'unword') room.hideWord(m.w);
+    else if (m.t === 'graph') room.setGraph(m.graph);
   });
 });
 

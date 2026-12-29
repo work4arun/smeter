@@ -1,5 +1,6 @@
 // The big screen: decides what each moment of the event looks like and drives the Stage.
-import { ACCENT, COLORS, FADED, INK, Stage } from './stage.js';
+import { GRAPHS, makeGraph } from './graphs.js';
+import { ACCENT, COLORS, INK, Stage } from './stage.js';
 import { el } from './net.js';
 import qrcode from './vendor/qrcode.js';
 
@@ -31,7 +32,9 @@ export function mountScreen(root, { send, join, close = () => {}, keys = true })
   const go = el('button', { className: 'go', onclick: () => next() });
   const full = el('button', { onclick: () => toggleFull() }, 'Full screen');
   const move = el('button', { onclick: () => { stage.allowMotion(); move.remove(); } }, 'Turn on animation');
-  const bar = el('div', { className: 'bar' }, move, full, go);
+  const pick = el('select', { 'aria-label': 'Graph', hidden: true, onchange: () => { send({ t: 'graph', graph: pick.value }); pick.blur(); } },
+    ...Object.entries(GRAPHS).map(([id, [name]]) => el('option', { value: id }, name)));
+  const bar = el('div', { className: 'bar' }, move, pick, full, go);
   const notice = el('div', { className: 'notice', hidden: true });
   root.classList.add('screen');
   root.replaceChildren(canvas, layer, status, bar, notice);
@@ -96,76 +99,95 @@ export function mountScreen(root, { send, join, close = () => {}, keys = true })
     place = () => {};
   }
 
-  function rings() {
-    const { q, phase } = s, k = q.options.length;
-    const secret = phase === 'open' && (q.type === 'quiz' || q.hide);
-    const fromHold = scene === 'hold', same = scene === 'rings';
-    const spot = i => {
-      const { W, H, u } = stage, col = Math.min(W * 0.9 / k, 440 * u);
-      return { x: W / 2 + (i - (k - 1) / 2) * col, y: H * 0.47, R: Math.min(col * 0.46, H * 0.205) };
-    };
+  /** Answers that must stay secret for now gather in one ring, around the clock or the count. */
+  function hold() {
+    const { q } = s, k = q.options.length;
+    stage.release();
+    scene = 'hold';
     const centre = () => ({ x: stage.W / 2, y: stage.H * 0.47, R: stage.H * 0.205 });
-
-    if (fromHold) { for (const r of stage.rings) r.gone = true; stage.arc = null; }
-    else if (!same) stage.release();
-    const quiz = q.type === 'quiz' && phase === 'closed';
-    if (!same) rings.now = secret ? [stage.addRing(centre(), ACCENT, 0.56)] : q.options.map((_, i) => stage.addRing(spot(i), COLORS[i]));
-    const now = rings.now;
-    const labels = q.options.map((o, i) => {
-      const small = el('small'), pct = secret ? null : el('div', { className: 'mid' });
-      return { small, pct, shown: 0, node: el('div', { className: 'label', style: { '--c': `var(--c${i})` } }, el('span', {}, o), small) };
-    });
-    mid = secret ? el('div', { className: 'mid' }) : null;
-    clock = secret && q.type === 'quiz' ? mid : null;
-    layer.replaceChildren(header(q.text, !same && !fromHold), ...labels.flatMap(l => [l.node, l.pct]).filter(Boolean), ...(mid ? [mid] : []));
+    const ring = hold.ring = stage.addRing(centre(), ACCENT, 0.56);
+    const labels = q.options.map(o => el('div', { className: 'label' }, el('span', {}, o)));
+    mid = el('div', { className: 'mid' });
+    clock = q.type === 'quiz' ? mid : null;
+    layer.replaceChildren(header(q.text), ...labels, mid);
     place = () => {
-      const { H, u } = stage, c = centre();
-      if (secret) {
-        Object.assign(now[0], c);
-        mid.style.cssText = `left:${c.x}px;top:${c.y}px;font-size:${c.R * (voters.size > 99 && !clock ? 0.4 : 0.56)}px`;
-        if (clock) stage.arc = { ...stage.arc, x: c.x, y: c.y, r: c.R * 0.56 * 0.86 };
-      } else now.forEach((r, i) => Object.assign(r, spot(i)));
-      labels.forEach((l, i) => {
-        const p = spot(i), wide = k > 1 ? spot(1).x - spot(0).x - 24 * u : 400;
-        l.node.style.left = p.x + 'px'; l.node.style.width = wide + 'px'; l.node.style.top = H * 0.705 + 'px';
-        if (l.pct) l.pct.style.cssText = `left:${p.x}px;top:${p.y}px;font-size:${p.R * 0.29}px`;
-      });
+      const { W, H, u } = stage, c = Object.assign(ring, centre()), col = Math.min(W * 0.9 / k, 440 * u);
+      mid.style.cssText = `left:${c.x}px;top:${c.y}px;font-size:${c.R * (voters.size > 99 && !clock ? 0.4 : 0.56)}px`;
+      if (clock) stage.arc = { ...stage.arc, x: c.x, y: c.y, r: c.R * 0.56 * 0.86 };
+      labels.forEach((l, i) => { l.style.cssText = `left:${W / 2 + (i - (k - 1) / 2) * col}px;top:${H * 0.705}px;width:${col - 24 * u}px`; });
     };
-    scene = secret ? 'hold' : 'rings';
     place();
-
     let i = 0;
-    const wait = fromHold ? 0.35 : 0.2, spread = fromHold ? 1.1 : 0.9;
-    for (const [n, v] of votes) throwVote(n, v, same ? 0 : wait + (votes.size < 2 ? 0 : i++ / votes.size * spread));
+    for (const [n] of votes) throwVote(n, -1, 0.2 + i++ / votes.size * 0.8);
+  }
 
-    let next = 0;
+  /** swap: the same votes in another graph, chosen by the host. */
+  function result(swap = false) {
+    const { q, phase } = s, closed = phase === 'closed', fromHold = scene === 'hold';
+    if (scene === 'result' && !swap) { // the graph is already up and voting has just closed
+      layer.querySelector('.top').replaceWith(header(q.text, false));
+      stage.graph.closed = true;
+      return;
+    }
+    if (!fromHold && !swap) stage.release();
+    scene = 'result';
+    const graph = result.graph = makeGraph(q.graph, COLORS.slice(0, q.options.length));
+    graph.id = q.graph;
+    graph.setVotes([...votes]);
+    graph.closed = closed;
+    if (fromHold) { stage.arc = null; q.graph === 'rings' ? stage.surround(hold.ring, graph) : stage.scatter(hold.ring); }
+    stage.setGraph(graph);
+    const labels = q.options.map((o, i) => {
+      const pct = el('b'), num = el('small'), node = el('div', { className: 'tip', style: { '--c': `var(--c${i})`, opacity: 0 } }, el('div', {}, pct, num), el('span', {}, o));
+      return { pct, num, node };
+    });
+    layer.replaceChildren(swap ? layer.querySelector('.top') : header(q.text, !fromHold), ...labels.map(l => l.node));
+    place = () => {
+      const { W, H, u } = stage;
+      graph.fit(W, H, u);
+      for (const l of labels) { l.w = graph.labelW; l.node.style.width = l.w + 'px'; l.h = l.node.offsetHeight + 12 * u; }
+      graph.labelH = Math.max(...labels.map(l => l.h));
+    };
+    place();
+    document.fonts?.ready.then(() => place());
+
+    const many = votes.size, span = stage.calm ? 0 : many < 2 ? 0.4 : fromHold ? 3.2 : swap ? 1.6 : 1, wait = fromHold && q.graph !== 'rings' ? 0.4 : 0;
+    if (many && span) graph.replay(span);
+    let i = 0;
+    for (const [n, v] of votes) {
+      const d = stage.dots.get(n);
+      if (swap && d && d.pin?.r === 0) stage.settle(d, graph, v); // already part of the result
+      else throwVote(n, v, wait + i / many * span);
+      i++;
+    }
+
     everyFrame = () => {
-      if (secret) return;
-      const c = Array(k).fill(0);
-      for (const v of votes.values()) if (v >= 0) c[v]++;
-      const sum = votes.size || 1;
-      labels.forEach((l, j) => {
-        l.shown += (c[j] - l.shown) * 0.08;
-        if (Math.abs(c[j] - l.shown) < 0.4) l.shown = c[j];
-        const pct = String(Math.round(l.shown / sum * 100)), num = Math.round(l.shown).toLocaleString();
-        if (l.last !== pct + num) { l.last = pct + num; l.pct.replaceChildren(pct, el('small', {}, '%')); l.small.textContent = `${num} ${num === '1' ? 'person' : 'people'}`; }
+      const { n, counts } = graph.tally();
+      graph.place(labels);
+      graph.leads = labels.flatMap((l, a) => {
+        const f = !l.glide || stage.calm || !n || l.atX === undefined ? 1 : 0.14;
+        l.atX = f === 1 ? l.x : l.atX + (l.x - l.atX) * f; l.atY = f === 1 ? l.y : l.atY + (l.y - l.atY) * f;
+        if (l.was !== l.align) { l.was = l.align; l.node.dataset.align = l.align; }
+        l.node.style.opacity = n ? 1 : 0;
+        l.node.style.transform = `translate(${l.atX}px, ${l.atY}px) translateY(-50%)`;
+        const c = counts[a], pct = graph.inside?.(a) ? '' : `${Math.round(n ? c / n * 100 : 0)}%`, num = `${c.toLocaleString()} ${c === 1 ? 'vote' : 'votes'}`;
+        if (l.last !== pct + num) { l.last = pct + num; l.pct.textContent = pct; l.num.textContent = num; }
+        return l.lead ? [l.lead(l.atX, l.atY)] : [];
       });
     };
-    if (quiz && !same) {
-      stage.after(stage.calm ? 0.1 : votes.size ? 2.9 : 0.8, () => {
-        labels.forEach((l, j) => { const cls = j === q.correct ? 'right' : 'wrong'; l.node.classList.add(cls); l.pct.classList.add(cls); });
-        now.forEach((r, j) => { if (j !== q.correct) r.color = FADED; });
-        status.textContent = `The answer is ${q.options[q.correct]}`;
-        for (const t of [0.1, 0.75, 1.4]) stage.after(t, () => stage.pulse(now[q.correct]));
-      });
-    }
+    if (closed && q.type === 'quiz') stage.after(span + 0.7, () => {
+      if (result.graph !== graph) return;
+      graph.best = q.correct;
+      labels.forEach((l, a) => l.node.classList.add(a === q.correct ? 'right' : 'wrong'));
+      status.textContent = `The answer is ${q.options[q.correct]}`;
+    });
   }
 
   function throwVote(n, v, delay = 0) {
     const d = stage.dots.get(n);
     if (!d) return;
-    if (scene === 'hold' && v < 0) stage.enter(d, rings.now[0], delay);
-    else if (scene === 'rings' && v >= 0) stage.enter(d, rings.now[v], delay);
+    if (scene === 'hold' && v < 0) stage.enter(d, hold.ring, delay);
+    else if (scene === 'result' && v >= 0) stage.feed(d, result.graph, v, delay);
   }
 
   function words() {
@@ -269,11 +291,14 @@ export function mountScreen(root, { send, join, close = () => {}, keys = true })
       stage.sync(m.people);
       const label = nextLabel(m);
       go.textContent = label; go.hidden = !label;
+      pick.hidden = !m.q?.options; if (m.q?.graph) pick.value = m.q.graph;
       endsAt = m.left ? performance.now() + m.left : 0;
       if (m.votes) { votes = new Map(m.votes); voters = new Set(votes.keys()); }
       else { votes = new Map(); voters = new Set(m.voters ?? []); }
       if (again && m.phase !== 'lobby') {
-        if (m.phase === 'open') for (const [n, v] of votes) throwVote(n, v);
+        if (scene === 'result' && stage.graph.id !== m.q.graph) result(true);
+        if (m.phase === 'open') for (const [n, v] of votes) if (!stage.dots.get(n)?.goal) throwVote(n, v);
+        if (scene === 'result') stage.graph.setVotes([...votes]);
         for (const [w, c] of m.words ?? []) { const have = stage.words.get(w)?.c ?? 0; if (c > have) stage.addWord(w, c - have); }
         return counts();
       }
@@ -284,16 +309,22 @@ export function mountScreen(root, { send, join, close = () => {}, keys = true })
       else if (m.phase === 'end') { scene = 'end'; end(); }
       else {
         if (m.phase === 'open') scene = '';
-        m.q.type === 'words' ? words() : rings();
+        if (m.q.type === 'words') words();
+        else if (m.phase === 'open' && (m.q.type === 'quiz' || m.q.hide)) hold();
+        else result();
         status.textContent = m.q.text;
       }
       counts();
     } else if (m.t === 'live' && s) {
-      for (const p of m.join) stage.add(p, true);
-      for (const [n, v] of m.votes) { votes.set(n, v); voters.add(n); throwVote(n, v, Math.random() * 0.08); }
+      for (const p of m.join) stage.add(p, scene === 'lobby');
+      for (const [n, v] of m.votes) { votes.delete(n); votes.set(n, v); voters.add(n); throwVote(n, v, Math.random() * 0.08); }
+      if (m.votes.length && scene === 'result') stage.graph.setVotes([...votes]);
       for (const [w, n] of m.words) { voters.add(n); flyWord(w, n); }
       for (let i = 0; i < m.react; i++) stage.ripple(Math.random() * stage.W);
       counts();
+    } else if (m.t === 'graph' && s?.q) {
+      s.q.graph = pick.value = m.graph;
+      if (scene === 'result') result(true); // a hidden result changes when it is revealed
     } else if (m.t === 'unword') stage.dropWord(m.w);
   }
 

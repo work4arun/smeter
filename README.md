@@ -1,6 +1,6 @@
 # SASMeter
 
-Live polls, word clouds and quizzes for company events. Everyone in the room is a dot on the big screen. Dots gather into a ring for each answer, and a ring's size shows its share.
+Live polls, word clouds and quizzes for company events. Everyone in the room is a dot on the big screen. When someone answers, their dot flies into the result. The host picks how each result is drawn, and can switch while people vote: Peaks, Rings, Threads, Live lines, Gauges, Proportion blocks or Single ring.
 
 ## Run it
 
@@ -39,5 +39,6 @@ Run one copy of the server only. Live events are held in its memory and saved to
 - `shared/room.js`: the rules of an event
 - `server/index.js`: web server, live connections and saving
 - `public/stage.js`: how the dots move and are drawn
+- `public/graphs.js`: the seven graphs, and how to add another
 - `public/screen.js`: what each moment on the big screen looks like
 - `public/phone.js`, `public/host.js`: the audience and host pages

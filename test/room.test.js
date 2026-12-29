@@ -44,6 +44,15 @@ test('poll votes can change and count once', t => {
   assert.ok(!room.answer(a, 'p', 0), 'closed');
 });
 
+test('votes are sent in the order they came, with a changed vote last', t => {
+  const { room, clock, a, b } = setup(t);
+  room.next();
+  room.answer(b, 'p', 0); clock.t++;
+  room.answer(a, 'p', 0); clock.t++;
+  room.answer(b, 'p', 1);
+  assert.deepEqual(room.screenView().votes, [[a, 0], [b, 1]]);
+});
+
 test('word cloud merges case, limits entries and hides words', t => {
   const { room, a, b } = setup(t);
   room.open(1);
@@ -100,4 +109,15 @@ test('an event survives being saved and loaded', t => {
   t.after(() => again.dispose());
   assert.deepEqual(again.screenView().votes, [[a, 1]]);
   assert.ok(again.knows('ta') && !again.knows('constructor'));
+});
+
+test('the host can change a graph while people vote, and only to one that exists', () => {
+  const r = new Room({ code: '1', deck: cleanDeck([{ type: 'poll', text: 'Q', options: ['a', 'b'], graph: 'nope' }, { type: 'words', text: 'W' }]) });
+  assert.equal(r.d.deck[0].graph, 'peaks');
+  const got = []; r.attach({ role: 'screen', send: m => got.push(m) });
+  r.next(); r.setGraph('rings'); r.setGraph('pie');
+  assert.deepEqual(got.at(-1), { t: 'graph', graph: 'rings' });
+  r.close(); r.next(); r.setGraph('lines');
+  assert.equal(r.q.graph, undefined);
+  r.dispose();
 });

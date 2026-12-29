@@ -2,6 +2,7 @@
 // Pure JavaScript with no Node imports, so the same code can run in a browser demo.
 
 export const COLORS = 6;
+export const GRAPHS = ['peaks', 'rings', 'threads', 'lines', 'gauges', 'blocks', 'donut']; // drawn in public/graphs.js
 export const MAX_PEOPLE = 3000;
 const WORDS_EACH = 3;
 const FLUSH_MS = 80;
@@ -32,6 +33,7 @@ export function cleanDeck(input) {
     const raw = (Array.isArray(q.options) ? q.options : []).slice(0, COLORS).map(o => clean(o, 60));
     out.options = raw.filter(Boolean);
     if (out.options.length < 2) throw new Error(`${at} needs at least two answers.`);
+    out.graph = GRAPHS.includes(q.graph) ? q.graph : GRAPHS[0];
     if (q.type === 'poll') out.hide = !!q.hide;
     else {
       if (!Number.isInteger(q.correct) || !raw[q.correct]) throw new Error(`${at} needs a correct answer marked.`);
@@ -44,11 +46,11 @@ export function cleanDeck(input) {
 
 export function sampleDeck() {
   return cleanDeck([
-    { type: 'poll', text: 'How did you get here today?', options: ['Drove', 'Train or bus', 'Walked or cycled', 'Joined from home'] },
+    { type: 'poll', text: 'How did you get here today?', options: ['Drove', 'Train or bus', 'Walked or cycled', 'Joined from home'], graph: 'peaks' },
     { type: 'words', text: 'Describe this year at work in one word' },
-    { type: 'quiz', text: 'Which planet has the shortest day?', options: ['Earth', 'Jupiter', 'Mars', 'Venus'], correct: 1, seconds: 20 },
-    { type: 'quiz', text: 'How many hearts does an octopus have?', options: ['One', 'Two', 'Three', 'Eight'], correct: 2, seconds: 20 },
-    { type: 'poll', text: 'What should we do more of next year?', options: ['Team days', 'Learning time', 'Demos', 'Quiet focus days', 'Volunteering'], hide: true },
+    { type: 'quiz', text: 'Which planet has the shortest day?', options: ['Earth', 'Jupiter', 'Mars', 'Venus'], correct: 1, seconds: 20, graph: 'rings' },
+    { type: 'quiz', text: 'How many hearts does an octopus have?', options: ['One', 'Two', 'Three', 'Eight'], correct: 2, seconds: 20, graph: 'lines' },
+    { type: 'poll', text: 'What should we do more of next year?', options: ['Team days', 'Learning time', 'Demos', 'Quiet focus days', 'Volunteering'], hide: true, graph: 'threads' },
   ]);
 }
 
@@ -58,6 +60,7 @@ export class Room {
       title: 'Untitled event', deck: [], people: {}, nextN: 1, answers: {}, hidden: {},
       phase: 'lobby', index: -1, openedAt: 0, deadline: 0, ...data,
     };
+    for (const q of this.d.deck) if (q.options) q.graph ??= GRAPHS[0]; // events saved before graphs could be chosen
     this.byN = new Map(Object.values(this.d.people).map(p => [p.n, p]));
     this.clients = new Set();
     this.onDirty = onDirty;
@@ -110,6 +113,7 @@ export class Room {
         const left = Math.max(0, 1 - ms / (q.seconds * 1000));
         given[n] = { v, pts: v === q.correct ? 500 + Math.round(500 * left) : 0 };
       } else given[n] = { v };
+      given[n].at = this.now();
       this.out.votes.set(n, this.secret ? -1 : v);
     }
     this.flushSoon();
@@ -217,6 +221,15 @@ export class Room {
     this.sendAll();
   }
 
+  /** Show the current question's result as another graph. Works while people are voting. */
+  setGraph(graph) {
+    const q = this.q;
+    if (!q?.options || !GRAPHS.includes(graph) || q.graph === graph) return;
+    q.graph = graph;
+    this.onDirty();
+    this.sendScreens({ t: 'graph', graph });
+  }
+
   hideWord(word) {
     const q = this.q;
     if (q?.type !== 'words') return;
@@ -309,7 +322,7 @@ export class Room {
       const { correct, ...open } = q;
       m.q = phase === 'closed' ? q : open;
       if (q.type === 'words') { m.words = this.tally(); m.voters = Object.keys(this.given).map(Number); }
-      else m.votes = Object.entries(this.given).map(([n, a]) => [+n, this.secret ? -1 : a.v]);
+      else m.votes = Object.entries(this.given).sort(([, a], [, b]) => (a.at ?? 0) - (b.at ?? 0)).map(([n, a]) => [+n, this.secret ? -1 : a.v]); // oldest first
     }
     if (phase === 'board' || (phase === 'end' && m.hasQuiz)) m.board = this.ranking().slice(0, 6);
     if (phase === 'end') m.answers = Object.values(this.d.answers).reduce((s, g) => s + Object.keys(g).length, 0);

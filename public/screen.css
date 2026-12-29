@@ -25,8 +25,19 @@ body:has(> #screen) { height: 100%; overflow: hidden; }
 .screen .label { position: absolute; transform: translateX(-50%); text-align: center; font-size: calc(30 * var(--u)); line-height: 1.2; font-weight: 600; transition: color .8s; }
 .screen .label span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .screen .label small { display: block; min-height: 1.4em; font-size: .8em; line-height: 1.4; font-weight: 400; color: var(--soft); }
-.screen .wrong { color: #737B8C; }
-.screen .label.right span { color: var(--c); }
+.screen .tip { position: absolute; left: 0; top: 0; transition: opacity .3s; line-height: 1.12; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 5px #fff, 0 0 5px #fff; }
+.screen .tip[data-align=right] { text-align: right; }
+.screen .tip[data-align=mid] { text-align: center; }
+.screen .tip b:empty::before { content: "\200b"; } /* keeps the line as tall as the others */
+.screen .tip b:empty + small { margin-left: 0; }
+.screen .tip b { font-weight: 600; font-size: calc(46 * var(--u)); letter-spacing: -.02em; font-variant-numeric: tabular-nums; transition: color .6s; }
+.screen .tip small { font-size: calc(23 * var(--u)); color: var(--soft); margin-left: .6em; }
+.screen .tip span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font-size: calc(28 * var(--u)); font-weight: 500; transition: color .6s; }
+.screen .tip span::before { content: ""; display: inline-block; width: .5em; height: .5em; border-radius: 50%; background: var(--c); margin-right: .4em; transition: background-color .6s; }
+.screen .tip[data-align=mid] span { -webkit-line-clamp: 3; }
+.screen .tip.wrong b, .screen .tip.wrong span { color: #737B8C; }
+.screen .tip.wrong span::before { background: #C3C9D5; }
+.screen .tip.right span { font-weight: 700; }
 
 .screen .row { position: absolute; left: 0; height: 0; font-weight: 600; font-size: calc(38 * var(--u)); display: flex; align-items: center; }
 .screen .row > * { position: absolute; white-space: nowrap; }
@@ -36,6 +47,7 @@ body:has(> #screen) { height: 100%; overflow: hidden; }
 .screen .bar { position: absolute; right: 16px; bottom: 16px; display: flex; gap: 8px; opacity: 0; transition: opacity .25s; }
 .screen .bar.show, .screen .bar:focus-within { opacity: 1; }
 .screen .bar button { background: #fff; border: 1.5px solid var(--line); padding: 11px 17px; border-radius: 8px; font-weight: 600; font-size: 16px; }
+.screen .bar select { font: inherit; font-weight: 600; font-size: 16px; color: var(--ink); background: #fff; border: 1.5px solid var(--line); border-radius: 8px; padding: 0 12px; }
 .screen .bar button.go { background: var(--accent); border-color: var(--accent); color: #fff; }
 .screen .notice { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); max-width: 32em; background: var(--ink); color: #fff; padding: 20px 26px; border-radius: 8px; font-size: 20px; line-height: 1.4; text-align: center; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

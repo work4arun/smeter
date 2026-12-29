@@ -1,8 +1,16 @@
 import { connect, el } from '/net.js';
 import { mountScreen, nextLabel } from '/screen.js';
+import { GRAPHS, thumbnail } from '/graphs.js';
+import { COLORS } from '/stage.js';
 
 const root = document.getElementById('host');
 const KINDS = { poll: 'Poll', words: 'Word cloud', quiz: 'Quiz question' };
+/** Buttons with a small picture of every graph. */
+const graphTiles = (chosen, pick) => el('div', { className: 'graphs' }, Object.entries(GRAPHS).map(([id, [name]]) => {
+  const b = el('button', { type: 'button', 'aria-pressed': String(id === chosen), onclick: () => pick(id) }, thumbnail(id, COLORS), name);
+  b.dataset.k = 'g' + id;
+  return b;
+}));
 const KIND_COLOR = { poll: 0, words: 2, quiz: 4 };
 const mineList = () => { try { return JSON.parse(localStorage.getItem('sas-events')) ?? []; } catch { return []; } };
 const remember = (code, key, title) => { try { localStorage.setItem('sas-events', JSON.stringify([{ code, key, title }, ...mineList().filter(e => e.code !== code)].slice(0, 30))); } catch {} };
@@ -77,13 +85,19 @@ async function event() {
       for (const [n, v] of m.votes) { votes.set(n, v); voters.add(n); }
       for (const [w, n] of m.words) { words.set(w, (words.get(w) ?? 0) + 1); voters.add(n); }
     } else if (m.t === 'unword') words.delete(m.w);
+    else if (m.t === 'graph' && s?.q) { s.q.graph = m.graph; const mine = deck.find(q => q.id === s.q.id); if (mine) { mine.graph = m.graph; draw(); } }
     drawLive();
   }, ok => { preview.online(ok); livePane.inert = !ok; saved.textContent = ok ? '' : 'Connection lost. Trying again.'; });
 
   let queued = false;
   function drawLive() { if (!queued) { queued = true; setTimeout(() => { queued = false; paintLive(); }, 60); } }
+  // Redrawing under a finger or mouse button would lose the press, so wait until it is let go.
+  let pressing = false;
+  livePane.addEventListener('pointerdown', () => { pressing = true; });
+  for (const e of ['pointerup', 'pointercancel']) addEventListener(e, () => { if (pressing) setTimeout(() => { pressing = false; drawLive(); }); });
+  let tiles, tilesFor;
   function paintLive() {
-    if (!s) return;
+    if (!s || pressing) return;
     const focus = document.activeElement?.dataset?.k, hidden = votes.size > 0 && [...votes.values()][0] < 0;
     const label = nextLabel(s), lobby = s.phase === 'lobby', q = s.q;
     const btn = (k, text, onclick, cls = 'btn') => { const b = el('button', { className: cls, onclick }, text); b.dataset.k = k; return b; };
@@ -94,11 +108,14 @@ async function event() {
       const n = q.options.map((_, i) => [...votes.values()].filter(v => v === i).length), sum = votes.size || 1;
       results = hidden ? el('p', {}, 'Answers stay hidden until you close this question.') : el('table', { className: 'counts' }, el('tbody', {}, q.options.map((o, i) => el('tr', { className: q.correct === i ? 'right' : '' }, el('td', {}, o + (q.correct === i ? ' (correct)' : '')), el('td', {}, String(n[i])), el('td', {}, `${Math.round(n[i] / sum * 100)}%`)))));
     } else if (q) results = words.size > 0 && el('div', { style: { display: 'grid', gap: '10px' } }, el('p', {}, 'Press a word to take it off the big screen.'), el('div', { className: 'chips' }, [...words].sort((a, b) => b[1] - a[1]).map(([w, c]) => btn('w' + w, `${w} ${c}`, () => conn.send({ t: 'unword', w }), ''))));
+    if (!q?.options) tiles = tilesFor = null;
+    else if (tilesFor !== q.graph) { tilesFor = q.graph; tiles = el('div', { className: 'pickgraph' }, el('p', {}, hidden ? 'Show the result as' : 'Show as'), graphTiles(q.graph, graph => conn.send({ t: 'graph', graph }))); }
     livePane.replaceChildren(...[
       el('div', { className: 'now' }, el('div', {}, el('h2', {}, head), sub && el('p', {}, sub),
         lobby && el('p', {}, 'Join link: ', el('a', { className: 'link', href: `${join}/j/${code}`, target: '_blank' }, `${join}/j/${code}`))),
         label && btn('next', label, async () => { if (lobby && pending && !await save()) return; conn.send({ t: 'next', phase: s.phase, index: s.index }); }, 'next')),
       results,
+      tiles,
       el('div', { className: 'tools' },
         el('a', { className: 'btn', href: `/screen/${code}#${key}`, target: 'sas-screen' }, 'Open the big screen'),
         preview.stage.calm && btn('motion', 'Turn on animation', () => { preview.stage.allowMotion(); drawLive(); }),
@@ -119,7 +136,7 @@ async function event() {
       el('ol', { className: 'deck' }, deck.map((q, i) => el('li', {}, el('button', { className: i === at ? 'on' : '', 'aria-current': i === at ? 'true' : null, style: { '--c': `var(--c${KIND_COLOR[q.type]})` }, onclick: () => { at = i; draw(); } }, el('span', {}, q.text || 'New question', el('small', {}, KINDS[q.type])))))),
       el('div', { className: 'adds' }, Object.entries(KINDS).map(([type, label]) => el('button', { className: 'btn', onclick: () => {
         const q = { type, text: '' };
-        if (type !== 'words') q.options = ['', ''];
+        if (type !== 'words') Object.assign(q, { options: ['', ''], graph: 'peaks' });
         if (type === 'quiz') Object.assign(q, { correct: 0, seconds: 20 });
         at = deck.push(q) - 1;
         draw(); formPane.querySelector('textarea').focus();
@@ -139,6 +156,7 @@ async function event() {
       q.options.length < 6 && el('div', {}, el('button', { className: 'btn', onclick: () => { q.options.push(''); drawForm(); [...formPane.querySelectorAll('.line input:not([type=radio])')].pop().focus(); } }, 'Add answer'))));
     if (q.type === 'quiz') parts.push(el('label', { style: { 'max-width': '180px' } }, 'Seconds to answer', el('input', { type: 'number', min: 5, max: 120, value: q.seconds, onchange: e => { q.seconds = Math.min(120, Math.max(5, +e.target.value || 20)); e.target.value = q.seconds; later(); } })));
     if (q.type === 'poll') parts.push(el('label', { className: 'check' }, el('input', { type: 'checkbox', checked: !!q.hide, onchange: e => { q.hide = e.target.checked; later(); } }), 'Hide results until voting closes'));
+    if (q.options) parts.push(el('fieldset', {}, el('legend', { style: { 'margin-bottom': '8px' } }, 'Graph on the big screen'), graphTiles(q.graph ?? 'peaks', id => { q.graph = id; drawForm(); later(); formPane.querySelector(`[data-k=g${id}]`)?.focus(); })));
     if (q.type === 'words') parts.push(el('p', {}, 'Each person can send up to three words. Repeated words grow.'));
     parts.push(el('div', { className: 'row' },
       el('button', { className: 'btn', disabled: at === 0, onclick: () => move(-1) }, 'Move up'),

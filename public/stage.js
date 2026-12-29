@@ -1,9 +1,9 @@
 // The big-screen canvas. Every person is one dot. People who have not answered form a
-// slow wave along the bottom. Answers draw dots out of it into spiral rings, one ring
-// per answer. Every dot covers the same area, so a ring's size shows its share.
+// slow wave along the bottom. An answer sends its dot up into the result: a graph
+// (see graphs.js), a word, or a spiral ring while answers are still secret.
 
-export const COLORS = ['#2440E0', '#B86400', '#00857A', '#8A2C7B', '#0A7CAD', '#47536B'];
-export const ACCENT = '#2440E0', INK = '#14161F', IDLE = '#A9B1C2', FADED = '#D3D8E2';
+export const COLORS = ['#2440E0', '#B86400', '#00897B', '#8A2C7B', '#5B7A12', '#D0407F'];
+export const ACCENT = '#2440E0', INK = '#14161F', IDLE = '#A9B1C2';
 const LATE = '#C9283E';
 const LINE = '#DDE1EA';
 const FONT = '"Schibsted Grotesk", system-ui, sans-serif';
@@ -26,6 +26,7 @@ export class Stage {
     this.rings = [];
     this.words = new Map();
     this.lanes = [];
+    this.graph = this.oldGraph = null;
     this.ripples = [];
     this.tags = [];
     this.jobs = [];
@@ -111,6 +112,45 @@ export class Stage {
     });
   }
 
+  /** Send a dot into its answer's part of the graph. */
+  feed(d, graph, answer, delay = 0) {
+    const goal = d.goal = {}, f = rand(0.06, 0.94);
+    this.after(delay, () => {
+      if (d.goal !== goal || this.dots.get(d.n) !== d) return;
+      this.leave(d);
+      d.mark = ACCENT;
+      d.pin = { get x() { return graph.spot(answer, f).x; }, get y() { return graph.spot(answer, f).y; }, r: 8 * this.u, color: graph.colors[answer] };
+      this.after(0.85, () => { if (d.goal === goal) d.pin.r = 0; });
+    });
+  }
+
+  /** Someone whose dot already joined the result belongs to the new graph, without flying again. */
+  settle(d, graph, answer) { d.goal = {}; d.pin = { get x() { return graph.spot(answer, 0.5).x; }, get y() { return graph.spot(answer, 0.5).y; }, r: 0, color: graph.colors[answer] }; }
+
+  /** Put up a graph. One that is already there fades out. */
+  setGraph(graph) {
+    if (this.graph) { this.graph.gone = true; this.oldGraph = this.graph; }
+    this.graph = graph;
+  }
+
+  /** A graph that is a growing disc pushes a ring of dots outward until each is called in. */
+  surround(ring, graph) {
+    ring.list.forEach((d, i) => {
+      if (d.x === null) return;
+      const th = Math.atan2(d.y - ring.y, d.x - ring.x), far = Math.hypot(d.x - ring.x, d.y - ring.y), lane = (i % 6 + 1) * 11 * this.u;
+      const rad = () => Math.max(far, graph.R + lane);
+      d.ring = d.goal = null;
+      d.pin = { get x() { return graph.x + Math.cos(th) * rad(); }, get y() { return graph.y + Math.sin(th) * rad(); }, r: Math.min(d.r, 6 * this.u) };
+    });
+    ring.list = []; ring.gone = true;
+  }
+
+  /** Any other graph: the ring's dots go back to the wave and leave from there. */
+  scatter(ring) {
+    for (const d of ring.list) d.ring = d.goal = null;
+    ring.list = []; ring.gone = true;
+  }
+
   pulse(ring, size = 1) { if (!this.calm) ring.pulses.push({ t: 0, size }); }
   ripple(x, size = 1) { if (!this.calm && this.ripples.length < 14) this.ripples.push({ x, t: 0, size }); }
 
@@ -119,6 +159,7 @@ export class Stage {
     Object.assign(this, { waveY, band, jobs: [], arc: null });
     for (const d of this.dots.values()) { d.ring = d.pin = d.goal = null; d.mark = IDLE; }
     for (const r of this.rings) { r.gone = true; r.list = []; }
+    this.setGraph(null);
     for (const l of this.lanes) l.gone = true;
     for (const w of this.words.values()) w.gone = true;
   }
@@ -243,6 +284,9 @@ export class Stage {
       for (let i = 0; i < 3; i++) d.c[i] += (d.goalC[i] - d.c[i]) * blend;
     }
 
+    this.graph?.tick(dt, this.dots.size, this.calm);
+    this.oldGraph?.tick(dt, this.dots.size, this.calm);
+    if (this.oldGraph && !this.oldGraph.grow) this.oldGraph = null;
     for (const l of this.lanes) l.grow = clamp(l.grow + (l.gone ? -dt * 4 : dt * 1.8), 0, 1);
     this.lanes = this.lanes.filter(l => !l.gone || l.grow > 0);
     for (const t of this.tags) t.t += dt;
@@ -277,6 +321,8 @@ export class Stage {
       cx.beginPath(); cx.moveTo(l.x0, l.y); cx.lineTo(lerp(l.x0, l.x1, 1 - (1 - l.grow) ** 3), l.y); cx.stroke();
     }
     cx.globalAlpha = 1;
+    this.oldGraph?.draw(cx, FONT);
+    this.graph?.draw(cx, FONT);
     if (this.arc) {
       const { x, y, r, left, late } = this.arc;
       cx.lineWidth = 5 * u; cx.lineCap = 'round'; cx.strokeStyle = late ? LATE : ACCENT;
@@ -295,7 +341,7 @@ export class Stage {
     cx.globalAlpha = 1;
 
     for (const d of this.dots.values()) {
-      if (d.x === null) continue;
+      if (d.x === null || d.r < 0.3) continue;
       cx.fillStyle = `rgb(${d.c[0] | 0} ${d.c[1] | 0} ${d.c[2] | 0})`;
       cx.beginPath(); cx.arc(d.x, d.y, Math.max(0, d.r), 0, 7); cx.fill();
     }
