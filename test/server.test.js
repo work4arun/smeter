@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { createAuth, setAdmin } from '../server/auth.js';
@@ -40,14 +40,46 @@ test('host pages need the admin login, phones do not', async t => {
   assert.equal((await fetch(B + '/api/events', as)).status, 401, 'a new password signs everyone out');
 });
 
-test('guessing is slowed down, and a new install gets a random password', async t => {
+test('the first admin login can be created once, by one person', async t => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'sas-'));
   t.after(() => rm(dir, { recursive: true }));
   const auth = await createAuth(dir, {});
-  assert.match(auth.made.password, /^[a-z0-9]{12}$/);
-  assert.ok((await auth.login('admin', auth.made.password, 'a')).cookie);
+  assert.equal(await auth.needsSetup(), true);
+  assert.equal((await auth.login('admin', '', 'a')).status, 401);
+  assert.equal((await auth.setup('', PASSWORD)).status, 400);
+  assert.equal((await auth.setup('me', 'short')).status, 400);
+  const both = await Promise.all([auth.setup('me', PASSWORD), auth.setup('intruder', PASSWORD)]);
+  assert.deepEqual(both.map(r => r.status ?? 'made').sort(), [409, 'made']);
+  assert.equal(await auth.needsSetup(), false);
+  assert.equal((await auth.setup('late', PASSWORD)).status, 409);
+  assert.equal(await (await createAuth(dir, {})).needsSetup(), false);
+});
+
+test('a new site opens on its setup page until the login exists', async t => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'sas-')), port = PORT + 95, at = `http://localhost:${port}`;
+  const server = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, PORT: port, DATA_DIR: dir, ADMIN_PASSWORD: '' } });
+  t.after(async () => { server.kill('SIGTERM'); await new Promise(r => server.once('exit', r)); await rm(dir, { recursive: true }); });
+  await new Promise(r => server.stdout.once('data', r));
+  assert.equal((await fetch(at + '/', { redirect: 'manual' })).headers.get('location'), '/host');
+  assert.equal((await (await fetch(at + '/api/events')).json()).setup, true);
+  const made = await fetch(at + '/api/setup', { method: 'POST', body: JSON.stringify({ user: 'me', password: PASSWORD }) });
+  assert.ok(made.headers.get('set-cookie'));
+  assert.equal((await fetch(at + '/', { redirect: 'manual' })).status, 200);
+  assert.equal((await (await fetch(at + '/api/events')).json()).setup, false);
+});
+
+test('a damaged login file does not reopen the setup page', async t => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'sas-'));
+  t.after(() => rm(dir, { recursive: true }));
+  await writeFile(path.join(dir, 'admin.json'), '{"user":');
+  await assert.rejects(createAuth(dir, {}));
+});
+
+test('guessing is slowed down', async t => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'sas-'));
+  t.after(() => rm(dir, { recursive: true }));
+  const auth = await createAuth(dir, { ADMIN_PASSWORD: PASSWORD });
   for (let i = 0; i < 8; i++) assert.equal((await auth.login('admin', 'no', 'b')).status, 401);
-  assert.equal((await auth.login('admin', auth.made.password, 'b')).status, 429);
-  assert.ok((await auth.login('admin', auth.made.password, 'a')).cookie);
-  assert.equal((await createAuth(dir, {})).made, null);
+  assert.equal((await auth.login('admin', PASSWORD, 'b')).status, 429);
+  assert.ok((await auth.login('admin', PASSWORD, 'a')).cookie);
 });

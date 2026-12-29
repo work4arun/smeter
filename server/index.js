@@ -44,7 +44,7 @@ async function save() {
 }
 
 await mkdir(DATA, { recursive: true });
-const auth = await createAuth(DATA);
+const auth = await createAuth(DATA), first = await auth.needsSetup();
 for (const f of await readdir(DATA)) {
   if (!/^\d{6}\.json$/.test(f)) continue;
   try { addRoom(JSON.parse(await readFile(path.join(DATA, f), 'utf8'))); }
@@ -93,14 +93,15 @@ async function body(req) {
 async function api(req, res, url) {
   if (url.pathname === '/api/info') return json(res, 200, { join: joinBase(req) });
   const secure = req.headers['x-forwarded-proto'] === 'https';
-  if (url.pathname === '/api/login' && req.method === 'POST') {
-    const b = await body(req).catch(() => null), r = await auth.login(b?.user, b?.password, req.socket.remoteAddress, secure);
+  if ((url.pathname === '/api/login' || url.pathname === '/api/setup') && req.method === 'POST') {
+    const b = await body(req).catch(() => null);
+    const r = url.pathname === '/api/setup' ? await auth.setup(b?.user, b?.password, secure) : await auth.login(b?.user, b?.password, req.socket.remoteAddress, secure);
     if (r.error) return json(res, r.status, { error: r.error });
     res.setHeader('Set-Cookie', r.cookie);
     return json(res, 200, {});
   }
   if (url.pathname === '/api/logout' && req.method === 'POST') { res.setHeader('Set-Cookie', auth.signOut(secure)); return json(res, 200, {}); }
-  if (!await auth.signedIn(req)) return json(res, 401, { error: 'You are signed out. Reload this page to sign in again.' });
+  if (!await auth.signedIn(req)) return json(res, 401, { error: 'You are signed out. Reload this page to sign in again.', setup: await auth.needsSetup() });
   if (url.pathname === '/api/events' && req.method === 'GET') {
     const events = [...rooms.values()].map(({ d }) => ({ code: d.code, title: d.title, made: d.made ?? 0 }));
     return json(res, 200, { events: events.sort((a, b) => b.made - a.made) });
@@ -134,6 +135,7 @@ const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://x');
     if (url.pathname.startsWith('/api/')) return await api(req, res, url);
+    if (url.pathname === '/' && await auth.needsSetup()) { res.writeHead(302, { ...HEADERS, Location: '/host', 'Cache-Control': 'no-store' }); return res.end(); } // a new site opens on its setup page
     const file = pageFor(url.pathname);
     if (!file) return json(res, 404, { error: 'Page not found.' });
     const data = await readFile(path.join(PUBLIC, file));
@@ -209,7 +211,7 @@ server.on('error', err => {
 });
 server.listen(PORT, () => {
   console.log(`SASMeter is running.\n  Host page:   http://localhost:${PORT}/host\n  Phones join: ${joinBase({ headers: { host: 'localhost' } })}`);
-  if (auth.made) console.log(`\n  Your admin login, shown only this once:\n  Username: ${auth.made.user}\n  Password: ${auth.made.password}\n  To choose your own, run: npm run admin`);
+  if (first) console.log('\n  Open the host page now to create your admin login. Whoever opens it first can create it.');
 });
 
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, async () => { while (saving) await new Promise(r => setTimeout(r, 20)); await save(); process.exit(0); });

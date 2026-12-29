@@ -19,31 +19,37 @@ const call = async (method, url, body) => {
   let r, b;
   try { r = await fetch(url, { method, headers: { 'content-type': 'application/json' }, body: body && JSON.stringify(body) }); b = await r.json(); }
   catch { throw new Error('The server did not answer. Check that it is running.'); }
-  if (!r.ok) throw Object.assign(new Error(b.error), { status: r.status });
+  if (!r.ok) throw Object.assign(new Error(b.error), { status: r.status, setup: b.setup });
   return b;
 };
 const open = () => (code ? event() : home());
 const signOut = () => el('button', { className: 'btn', onclick: async () => { try { await call('POST', '/api/logout'); } finally { location.href = '/host'; } } }, 'Sign out');
 open();
 
-function signIn() {
+/** Asks for the admin login. first: nobody has created it yet, so this creates it. */
+function signIn(first) {
   const user = el('input', { name: 'username', autocomplete: 'username', autocapitalize: 'none', spellcheck: false, required: true });
-  const password = el('input', { name: 'password', type: 'password', autocomplete: 'current-password', required: true });
-  const error = el('p', { className: 'error', role: 'alert', hidden: true }), go = el('button', { className: 'btn main' }, 'Sign in');
+  const secret = name => el('input', { name, type: 'password', autocomplete: first ? 'new-password' : 'current-password', required: true, ...(first && { minLength: 6 }) });
+  const password = secret('password'), again = first && secret('again');
+  const error = el('p', { className: 'error', role: 'alert', hidden: true }), go = el('button', { className: 'btn main' }, first ? 'Create admin login' : 'Sign in');
+  const fail = (text, field) => { error.textContent = text; error.hidden = false; go.disabled = false; field.select(); };
   root.replaceChildren(el('form', { className: 'signin', onsubmit: async e => {
     e.preventDefault();
+    if (first && again.value !== password.value) return fail('The two passwords are different.', again);
     go.disabled = true; error.hidden = true;
-    try { await call('POST', '/api/login', { user: user.value, password: password.value }); return open(); }
-    catch (err) { error.textContent = err.message; error.hidden = false; go.disabled = false; password.select(); }
-  } }, el('h1', {}, 'Sign in to host'), el('label', {}, 'Username', user), el('label', {}, 'Password', password), error, go,
-  el('p', {}, 'Joining an event? ', el('a', { href: '/' }, 'Enter your code instead'))));
+    try { await call('POST', first ? '/api/setup' : '/api/login', { user: user.value, password: password.value }); return open(); }
+    catch (err) { fail(err.message, password); }
+  } }, el('h1', {}, first ? 'Create your admin login' : 'Sign in to host'),
+  first && el('p', {}, 'You only do this once. You will use it to create and run events.'),
+  el('label', {}, 'Username', user), el('label', {}, 'Password', password, first && el('small', {}, 'At least 6 characters')), first && el('label', {}, 'Password again', again), error, go,
+  !first && el('p', { className: 'aside' }, 'Joining an event? ', el('a', { href: '/' }, 'Enter your code instead'))));
   user.focus();
 }
 
 async function home(error) {
   let events = [];
   try { ({ events } = await call('GET', '/api/events')); }
-  catch (err) { if (err.status === 401) return signIn(); error = err.message; }
+  catch (err) { if (err.status === 401) return signIn(err.setup); error = err.message; }
   root.replaceChildren(el('div', { className: 'head' }, el('h1', { className: 'grow' }, 'Your events'), signOut()), el('div', { className: 'stack' },
     el('p', {}, events.length ? 'Pick one to edit or run, or start a new one.' : 'Create an event to get a join code. It starts with a few sample questions you can change.'),
     error && el('p', { className: 'error', role: 'alert' }, error),
@@ -56,7 +62,7 @@ async function home(error) {
 async function event() {
   let data, join;
   try { [data, { join }] = await Promise.all([call('GET', `/api/events/${code}`), call('GET', '/api/info')]); }
-  catch (err) { return err.status === 401 ? signIn() : home(err.message); }
+  catch (err) { return err.status === 401 ? signIn(err.setup) : home(err.message); }
   const { key } = data;
 
   let deck = data.deck, at = 0, s = null, votes = new Map(), words = new Map(), voters = new Set(), people = 0;
