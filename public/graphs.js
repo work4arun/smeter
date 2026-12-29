@@ -108,7 +108,7 @@ class Graph {
   }
 
   color(a) { return mix(this.colors[a], FADED, this.dim[a]); }
-  write(cx, font, text, x, y, size, { weight = 400, color = SOFT, align = 'center' } = {}) {
+  write(cx, font, text, x, y, size, { weight = 500, color = SOFT, align = 'center' } = {}) {
     cx.font = `${weight} ${size}px ${font}`; cx.fillStyle = color; cx.textAlign = align; cx.textBaseline = 'alphabetic'; cx.fillText(text, x, y);
   }
   drawLeads(cx) {
@@ -254,7 +254,7 @@ class Rings extends Graph {
   }
   total(cx, font, n, x, y, r) {
     const text = n.toLocaleString();
-    this.write(cx, font, text, x, y + r * 0.12, r * (text.length > 3 ? 0.5 : 0.66), { weight: 600, color: INK });
+    this.write(cx, font, text, x, y + r * 0.12, r * (text.length > 3 ? 0.5 : 0.66), { weight: 700, color: INK });
     this.write(cx, font, n === 1 ? 'vote' : 'votes', x, y + r * 0.48, r * 0.29);
   }
 }
@@ -309,8 +309,8 @@ class Threads extends Graph {
     cx.globalAlpha = this.grow;
     for (const a of this.each) { const h = Math.max(8 * u, this.size[a] * gap); cx.fillStyle = this.color(a); cx.fillRect(x1 + 3 * u, this.ys[a] - h / 2, 7 * u, h); }
     if (!this.mini) {
-      this.write(cx, font, 'First to answer', x0, mid - this.all * gap / 2 - 14 * u, 22 * u, { align: 'left' });
-      this.write(cx, font, 'Latest', x0, mid + (this.count - this.all / 2) * gap + 30 * u, 22 * u, { align: 'left' });
+      this.write(cx, font, 'First to answer', x0, mid - this.all * gap / 2 - 14 * u, 24 * u, { align: 'left' });
+      this.write(cx, font, 'Latest', x0, mid + (this.count - this.all / 2) * gap + 30 * u, 24 * u, { align: 'left' });
     }
     cx.globalAlpha = 1;
   }
@@ -349,12 +349,12 @@ class Lines extends Graph {
       if (!a) continue;
       cx.globalAlpha = this.grow * a; cx.strokeStyle = g ? PALE : '#B9C0CF';
       cx.beginPath(); cx.moveTo(x0, y); cx.lineTo(lerp(x0, x1, e), y); cx.stroke();
-      if (!this.mini) this.write(cx, font, percent(g), x0 - 16 * u, y + 8 * u, 22 * u, { align: 'right' });
+      if (!this.mini) this.write(cx, font, percent(g), x0 - 16 * u, y + 8 * u, 24 * u, { align: 'right' });
     }
     cx.globalAlpha = this.grow;
     if (!this.mini) {
-      this.write(cx, font, 'Votes received', x0, y1 + 36 * u, 22 * u, { align: 'left' });
-      this.write(cx, font, Math.round(this.span).toLocaleString(), x1, y1 + 36 * u, 22 * u, { align: 'right' });
+      this.write(cx, font, 'Votes received', x0, y1 + 36 * u, 24 * u, { align: 'left' });
+      this.write(cx, font, Math.round(this.span).toLocaleString(), x1, y1 + 36 * u, 24 * u, { align: 'right' });
     }
     const last = Math.floor(this.shown), step = Math.max(1, Math.floor(n / 400));
     cx.lineJoin = cx.lineCap = 'round';
@@ -397,7 +397,7 @@ class Gauges extends Graph {
         const th = (-0.75 + 0.15 * i) * Math.PI, r = R - w * 1.1, l = (i % 5 ? 7 : 14) * u;
         cx.beginPath(); cx.moveTo(x + r * Math.sin(th), y - r * Math.cos(th)); cx.lineTo(x + (r - l) * Math.sin(th), y - (r - l) * Math.cos(th)); cx.stroke();
       }
-      this.write(cx, font, percent(v), x, y + R * 0.17, R * 0.48, { weight: 600, color: mix(INK, '#737B8C', this.dim[a]) });
+      this.write(cx, font, percent(v), x, y + R * 0.17, R * 0.48, { weight: 700, color: mix(INK, '#737B8C', this.dim[a]) });
     }
     cx.globalAlpha = 1;
   }
@@ -435,7 +435,7 @@ class Blocks extends Graph {
         g.addColorStop(0, 'rgb(255 255 255 / 0)'); g.addColorStop(0.5, 'rgb(255 255 255 / .13)'); g.addColorStop(1, 'rgb(255 255 255 / 0)');
         cx.fillStyle = g; cx.beginPath(); cx.roundRect(x, y1 - h, w, h, Math.min(8 * u, w / 2)); cx.fill();
       }
-      if (this.inside(a)) this.write(cx, font, percent(this.sh[a]), x + 24 * u, y1 - 34 * u, Math.min(150 * u, w * 0.36), { weight: 600, align: 'left', color: mix('#FFFFFF', INK, this.dim[a]) });
+      if (this.inside(a)) this.write(cx, font, percent(this.sh[a]), x + 24 * u, y1 - 34 * u, Math.min(150 * u, w * 0.36), { weight: 700, align: 'left', color: mix('#FFFFFF', INK, this.dim[a]) });
     }
     if (on && !this.mini) this.drawLeads(cx);
     cx.globalAlpha = 1;

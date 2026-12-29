@@ -8,21 +8,21 @@ body:has(> #screen) { height: 100%; overflow: hidden; }
 .screen .top h1 { font-size: calc(var(--size, 72) * var(--u)); max-width: 24em; }
 .screen .top.swap h1 { animation: settle .9s var(--glide); }
 @keyframes settle { from { transform: translateY(.5em); opacity: 0; } }
-.screen .side { flex: none; text-align: right; font-size: calc(26 * var(--u)); line-height: 1.45; color: var(--soft); }
+.screen .side { flex: none; text-align: right; font-weight: 500; font-size: calc(27 * var(--u)); line-height: 1.45; color: var(--soft); }
 .screen .side b, .screen .count { font-variant-numeric: tabular-nums; }
-.screen .side b { font-weight: 600; color: var(--ink); }
+.screen .side b { font-weight: 700; color: var(--ink); }
 
 .screen .lobby { left: 5%; right: 5%; top: calc(100 * var(--u)); display: flex; gap: calc(90 * var(--u)); align-items: flex-start; justify-content: space-between; }
 .screen .lobby h1 { font-size: calc(64 * var(--u)); margin-bottom: calc(56 * var(--u)); }
 .screen .lobby p { font-size: calc(34 * var(--u)); line-height: 1.35; color: var(--soft); }
-.screen .lobby .code { font-weight: 600; letter-spacing: -.02em; font-size: calc(230 * var(--u)); line-height: 1; color: var(--accent); margin: calc(12 * var(--u)) 0 calc(34 * var(--u)) -.04em; display: flex; font-variant-numeric: tabular-nums; }
+.screen .lobby .code { font-weight: 700; letter-spacing: -.02em; font-size: calc(230 * var(--u)); line-height: 1; color: var(--accent); margin: calc(12 * var(--u)) 0 calc(34 * var(--u)) -.04em; display: flex; font-variant-numeric: tabular-nums; }
 .screen .lobby .code span:nth-child(3) { margin-right: .2em; }
 .screen .lobby svg { width: calc(430 * var(--u)); height: calc(430 * var(--u)); flex: none; margin: calc(-20 * var(--u)) calc(-30 * var(--u)) 0 0; }
 
-.screen .mid { position: absolute; transform: translate(-50%, -50%); text-align: center; font-weight: 600; letter-spacing: -.03em; line-height: 1; font-variant-numeric: tabular-nums; transition: color .8s; }
-.screen .mid small { font-size: .52em; font-weight: 500; letter-spacing: 0; margin-left: .04em; }
+.screen .mid { position: absolute; transform: translate(-50%, -50%); text-align: center; font-weight: 700; letter-spacing: -.03em; line-height: 1; font-variant-numeric: tabular-nums; transition: color .8s; }
+.screen .mid small { font-size: .52em; font-weight: 700; letter-spacing: 0; margin-left: .04em; }
 .screen .mid.late { color: var(--bad); }
-.screen .label { position: absolute; transform: translateX(-50%); text-align: center; font-size: calc(30 * var(--u)); line-height: 1.2; font-weight: 600; transition: color .8s; }
+.screen .label { position: absolute; transform: translateX(-50%); text-align: center; font-size: calc(30 * var(--u)); line-height: 1.2; font-weight: 700; transition: color .8s; }
 .screen .label span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .screen .label small { display: block; min-height: 1.4em; font-size: .8em; line-height: 1.4; font-weight: 400; color: var(--soft); }
 .screen .tip { position: absolute; left: 0; top: 0; transition: opacity .3s; line-height: 1.12; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 5px #fff, 0 0 5px #fff; }
@@ -30,24 +30,24 @@ body:has(> #screen) { height: 100%; overflow: hidden; }
 .screen .tip[data-align=mid] { text-align: center; }
 .screen .tip b:empty::before { content: "\200b"; } /* keeps the line as tall as the others */
 .screen .tip b:empty + small { margin-left: 0; }
-.screen .tip b { font-weight: 600; font-size: calc(46 * var(--u)); letter-spacing: -.02em; font-variant-numeric: tabular-nums; transition: color .6s; }
-.screen .tip small { font-size: calc(23 * var(--u)); color: var(--soft); margin-left: .6em; }
-.screen .tip span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font-size: calc(28 * var(--u)); font-weight: 500; transition: color .6s; }
+.screen .tip b { font-weight: 700; font-size: calc(54 * var(--u)); letter-spacing: -.02em; font-variant-numeric: tabular-nums; transition: color .6s; }
+.screen .tip small { font-size: calc(25 * var(--u)); font-weight: 500; color: var(--soft); margin-left: .6em; }
+.screen .tip span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font-size: calc(31 * var(--u)); font-weight: 700; transition: color .6s; }
 .screen .tip span::before { content: ""; display: inline-block; width: .5em; height: .5em; border-radius: 50%; background: var(--c); margin-right: .4em; transition: background-color .6s; }
 .screen .tip[data-align=mid] span { -webkit-line-clamp: 3; }
 .screen .tip.wrong b, .screen .tip.wrong span { color: #737B8C; }
 .screen .tip.wrong span::before { background: #C3C9D5; }
 .screen .tip.right span { font-weight: 700; }
 
-.screen .row { position: absolute; left: 0; height: 0; font-weight: 600; font-size: calc(38 * var(--u)); display: flex; align-items: center; }
+.screen .row { position: absolute; left: 0; height: 0; font-weight: 700; font-size: calc(38 * var(--u)); display: flex; align-items: center; }
 .screen .row > * { position: absolute; white-space: nowrap; }
 .screen .row .who { overflow: hidden; text-overflow: ellipsis; line-height: 1.3; }
-.screen .row .pts { font-variant-numeric: tabular-nums; font-weight: 500; }
+.screen .row .pts { font-variant-numeric: tabular-nums; font-weight: 700; }
 
 .screen .bar { position: absolute; right: 16px; bottom: 16px; display: flex; gap: 8px; opacity: 0; transition: opacity .25s; }
 .screen .bar.show, .screen .bar:focus-within { opacity: 1; }
-.screen .bar button { background: #fff; border: 1.5px solid var(--line); padding: 11px 17px; border-radius: 8px; font-weight: 600; font-size: 16px; }
-.screen .bar select { font: inherit; font-weight: 600; font-size: 16px; color: var(--ink); background: #fff; border: 1.5px solid var(--line); border-radius: 8px; padding: 0 12px; }
+.screen .bar button { background: #fff; border: 1.5px solid var(--line); padding: 11px 17px; border-radius: 8px; font-weight: 700; font-size: 16px; }
+.screen .bar select { font: inherit; font-weight: 700; font-size: 16px; color: var(--ink); background: #fff; border: 1.5px solid var(--line); border-radius: 8px; padding: 0 12px; }
 .screen .bar button.go { background: var(--accent); border-color: var(--accent); color: #fff; }
 .screen .notice { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); max-width: 32em; background: var(--ink); color: #fff; padding: 20px 26px; border-radius: 8px; font-size: 20px; line-height: 1.4; text-align: center; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

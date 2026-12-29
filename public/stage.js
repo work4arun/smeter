@@ -6,7 +6,7 @@ export const COLORS = ['#2440E0', '#B86400', '#00897B', '#8A2C7B', '#5B7A12', '#
 export const ACCENT = '#2440E0', INK = '#14161F', IDLE = '#A9B1C2';
 const LATE = '#C9283E';
 const LINE = '#DDE1EA';
-const FONT = '"Schibsted Grotesk", system-ui, sans-serif';
+const FONT = '"IBM Plex Sans", system-ui, sans-serif';
 const GOLDEN = Math.PI * (3 - Math.sqrt(5));
 
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -197,7 +197,7 @@ export class Stage {
       const placed = [];
       const ok = list.every((w, i) => {
         const size = lerp(30, list.length < 6 ? 180 : 160, Math.sqrt((w.c - 0.5) / max) * (max === 1 ? 0.6 : 1)) * this.u * scale;
-        cx.font = `600 ${size}px ${FONT}`;
+        cx.font = `700 ${size}px ${FONT}`;
         const ww = cx.measureText(w.text).width + size * 0.4, hh = size * 1.08;
         if (ww > a.w) return false;
         const fixed = i && w.x !== null;
@@ -333,7 +333,7 @@ export class Stage {
     for (const w of this.words.values()) {
       if (w.x === null || w.s < 2) continue;
       cx.globalAlpha = w.a;
-      cx.font = `600 ${w.s.toFixed(1)}px ${FONT}`;
+      cx.font = `700 ${w.s.toFixed(1)}px ${FONT}`;
       cx.fillStyle = w.top ? ACCENT : INK;
       cx.fillText(w.text, w.x, w.y);
       if (w.lit > 0 && !w.top) { cx.globalAlpha = w.a * w.lit; cx.fillStyle = ACCENT; cx.fillText(w.text, w.x, w.y); }
@@ -346,7 +346,7 @@ export class Stage {
       cx.beginPath(); cx.arc(d.x, d.y, Math.max(0, d.r), 0, 7); cx.fill();
     }
 
-    cx.font = `600 ${25 * u}px ${FONT}`; cx.fillStyle = INK;
+    cx.font = `700 ${25 * u}px ${FONT}`; cx.fillStyle = INK;
     for (const { d, t, lane } of this.tags) {
       if (d.x === null) continue;
       const w = cx.measureText(d.name).width / 2 + 10;
