@@ -1,9 +1,13 @@
+// Where the app lives on its site: empty at the top, or something like /meter. This file
+// sits next to the others, so its own address tells. Put it in front of every address.
+export const base = new URL('.', import.meta.url).pathname.replace(/\/$/, '');
+
 // A connection that comes back by itself. Waits are spread out so that hundreds of
 // phones do not all return in the same instant.
 export function connect(hello, onMessage, onStatus = () => {}) {
   let ws, tries = 0, stopped = false, timer;
   const open = () => {
-    ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
+    ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${base}/ws`);
     ws.onopen = () => { ws.send(JSON.stringify({ t: 'hello', ...hello() })); };
     ws.onmessage = e => {
       const m = JSON.parse(e.data);

@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import WebSocket from 'ws';
 import { createAuth, setAdmin } from '../server/auth.js';
 
 const PORT = 3900 + process.pid % 90, B = `http://localhost:${PORT}`, PASSWORD = 'only-for-this-test';
@@ -82,4 +83,28 @@ test('guessing is slowed down', async t => {
   for (let i = 0; i < 8; i++) assert.equal((await auth.login('admin', 'no', 'b')).status, 401);
   assert.equal((await auth.login('admin', PASSWORD, 'b')).status, 429);
   assert.ok((await auth.login('admin', PASSWORD, 'a')).cookie);
+});
+
+test('everything works under a path such as /meter, whether or not the web server in front removes it', async t => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'sas-')), port = PORT + 190, site = `http://localhost:${port}`;
+  const server = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, PORT: port, DATA_DIR: dir, ADMIN_PASSWORD: PASSWORD, PUBLIC_URL: `${site}/meter/` } });
+  t.after(async () => { server.kill('SIGTERM'); await new Promise(r => server.once('exit', r)); await rm(dir, { recursive: true }); });
+  await new Promise(r => server.stdout.once('data', r));
+  for (const at of [`${site}/meter`, site]) {
+    const page = await (await fetch(at + '/host/123456')).text();
+    assert.match(page, /src="\/meter\/host\.js"/);
+    assert.ok(!/(href|src)="\/(?!meter\/)/.test(page));
+    assert.equal((await fetch(at + '/host.js')).status, 200);
+    const login = await fetch(at + '/api/login', { method: 'POST', body: JSON.stringify({ user: 'admin', password: PASSWORD }) });
+    assert.match(login.headers.get('set-cookie'), /Path=\/meter;/);
+    const headers = { cookie: login.headers.get('set-cookie').split(';')[0] };
+    const { code } = await (await fetch(at + '/api/events', { method: 'POST', headers })).json();
+    const saved = await fetch(`${at}/api/events/${code}`, { method: 'PUT', headers, body: JSON.stringify({ title: 'Saved', deck: [{ type: 'words', text: 'W' }] }) });
+    assert.equal(saved.status, 200);
+    assert.equal((await (await fetch(at + '/api/info')).json()).join, `${site}/meter`);
+    const ws = new WebSocket(at.replace('http', 'ws') + '/ws');
+    await new Promise((ok, no) => { ws.on('open', ok); ws.on('error', no); });
+    ws.close();
+  }
+  assert.equal((await fetch(site + '/meterx/host')).status, 404);
 });

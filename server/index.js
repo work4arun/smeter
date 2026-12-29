@@ -12,6 +12,9 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLIC = path.join(root, 'public');
 const DATA = process.env.DATA_DIR || path.join(root, 'data');
 const PORT = Number(process.env.PORT) || 3000;
+const PUBLIC_URL = (process.env.PUBLIC_URL ?? '').trim().replace(/\/+$/, '');
+if (PUBLIC_URL && !/^https?:\/\/[^/]/.test(PUBLIC_URL)) { console.error('PUBLIC_URL must be a full address, such as https://example.com/meter'); process.exit(1); }
+const BASE = PUBLIC_URL ? new URL(PUBLIC_URL).pathname.replace(/\/+$/, '') : ''; // such as /meter when the app shares a site
 const MAX_EVENTS = 500;
 
 // ---- events, kept in memory and saved to data/<code>.json ----------------
@@ -44,7 +47,7 @@ async function save() {
 }
 
 await mkdir(DATA, { recursive: true });
-const auth = await createAuth(DATA), first = await auth.needsSetup();
+const auth = await createAuth(DATA, process.env, BASE), first = await auth.needsSetup();
 for (const f of await readdir(DATA)) {
   if (!/^\d{6}\.json$/.test(f)) continue;
   try { addRoom(JSON.parse(await readFile(path.join(DATA, f), 'utf8'))); }
@@ -59,7 +62,7 @@ const keyOk = (room, key) => {
 
 /** Address phones should use. On a laptop that is its Wi-Fi address, not localhost. */
 function joinBase(req) {
-  if (process.env.PUBLIC_URL) return process.env.PUBLIC_URL.replace(/\/+$/, '');
+  if (PUBLIC_URL) return PUBLIC_URL;
   const host = req.headers.host ?? '';
   if (!/^(localhost|127\.|\[::1\])/.test(host)) return `${req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http'}://${host}`;
   const nets = Object.entries(os.networkInterfaces()).filter(([name]) => !/^(utun|bridge|docker|veth|vmnet)/.test(name)).flatMap(([, a]) => a);
@@ -124,6 +127,9 @@ async function api(req, res, url) {
   json(res, 200, { title: room.d.title, deck: room.d.deck, key: room.d.key });
 }
 
+/** The path inside the app. Some web servers in front remove BASE before passing a request on, some keep it. */
+const inside = p => (BASE && (p === BASE || p.startsWith(BASE + '/')) ? p.slice(BASE.length) || '/' : p);
+
 function pageFor(p) {
   if (p === '/' || /^\/j\/\d{6}$/.test(p)) return 'phone.html';
   if (p === '/host' || /^\/host\/\d{6}$/.test(p)) return 'host.html';
@@ -134,11 +140,13 @@ function pageFor(p) {
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://x');
+    url.pathname = inside(url.pathname);
     if (url.pathname.startsWith('/api/')) return await api(req, res, url);
-    if (url.pathname === '/' && await auth.needsSetup()) { res.writeHead(302, { ...HEADERS, Location: '/host', 'Cache-Control': 'no-store' }); return res.end(); } // a new site opens on its setup page
+    if (url.pathname === '/' && await auth.needsSetup()) { res.writeHead(302, { ...HEADERS, Location: BASE + '/host', 'Cache-Control': 'no-store' }); return res.end(); } // a new site opens on its setup page
     const file = pageFor(url.pathname);
     if (!file) return json(res, 404, { error: 'Page not found.' });
-    const data = await readFile(path.join(PUBLIC, file));
+    let data = await readFile(path.join(PUBLIC, file));
+    if (BASE && file.endsWith('.html')) data = data.toString().replace(/(href|src)="\//g, `$1="${BASE}/`);
     res.writeHead(200, { ...HEADERS, 'Content-Type': TYPES[path.extname(file)], 'Cache-Control': file.endsWith('.woff2') ? 'public, max-age=604800' : 'no-cache' });
     res.end(data);
   } catch (err) {
@@ -148,7 +156,11 @@ const server = http.createServer(async (req, res) => {
 });
 
 // ---- live connections -------------------------------------------------------
-const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 4096 });
+const wss = new WebSocketServer({ noServer: true, maxPayload: 4096 });
+server.on('upgrade', (req, socket, head) => {
+  if (inside(req.url.split('?')[0]) !== '/ws') return socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n');
+  wss.handleUpgrade(req, socket, head, ws => wss.emit('connection', ws, req));
+});
 
 wss.on('connection', ws => {
   let room, client, budget = 20;

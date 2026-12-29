@@ -1,4 +1,4 @@
-import { connect, el } from '/net.js';
+import { base, connect, el } from './net.js';
 
 const root = document.getElementById('phone');
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -10,7 +10,7 @@ if (!/^[0-9a-f]{32}$/.test(token ?? '')) {
   store.set('sas-token', token);
 }
 
-let conn, code = location.pathname.match(/^\/j\/(\d{6})$/)?.[1] ?? '', name = '', s = null, shown = '', fuseId;
+let conn, code = location.pathname.match(/\/j\/(\d{6})$/)?.[1] ?? '', name = '', s = null, shown = '', fuseId;
 
 const c = i => ({ '--c': `var(--c${i})` });
 const alertBox = text => el('p', { className: 'alert', role: 'alert' }, text);
@@ -22,7 +22,7 @@ function askCode(error) {
   root.replaceChildren(el('h1', {}, 'Join the event'),
     el('form', { onsubmit: e => { e.preventDefault(); code = input.value.replace(/\D/g, ''); code.length === 6 ? start() : askCode('The code has 6 digits. It is on the big screen.'); } },
       el('label', {}, 'Code on the big screen', input), error && alertBox(error), el('button', { className: 'go' }, 'Continue')),
-    el('p', { style: { 'margin-top': 'auto' } }, 'Running the event? ', el('a', { href: '/host', style: { color: 'var(--c1)' } }, 'Open the host page')));
+    el('p', { style: { 'margin-top': 'auto' } }, 'Running the event? ', el('a', { href: `${base}/host`, style: { color: 'var(--c1)' } }, 'Open the host page')));
   input.focus();
 }
 
@@ -41,7 +41,7 @@ function start() {
   conn = connect(() => ({ role: 'phone', code, token, name }), m => {
     if (m.t === 'who') { title = m.title; conn.close(); askName(title); }
     else if (m.t === 'error') { conn.close(); if (m.fatal) { code = ''; askCode(m.error); } else askName(title, m.error); }
-    else if (m.t === 'state') { s = m; if (!location.pathname.endsWith(code)) history.replaceState(null, '', `/j/${code}`); show(); awake(); }
+    else if (m.t === 'state') { s = m; if (!location.pathname.endsWith(code)) history.replaceState(null, '', `${base}/j/${code}`); show(); awake(); }
     else if (m.t === 'got' && s?.q?.id === m.q) got(m);
   }, ok => { document.getElementById('lost')?.remove(); if (!ok && s) root.prepend(el('p', { id: 'lost', className: 'alert' }, 'Connection lost. Trying again.')); });
 }
