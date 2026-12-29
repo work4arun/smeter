@@ -1,16 +1,16 @@
 import { base, connect, el } from './net.js';
 import { mountScreen, nextLabel } from './screen.js';
-import { GRAPHS, thumbnail } from './graphs.js';
+import { GRAPHS, GROUPS, thumbnail } from './graphs.js';
 import { COLORS } from './stage.js';
 
 const root = document.getElementById('host');
 const KINDS = { poll: 'Poll', words: 'Word cloud', quiz: 'Quiz question' };
 /** Buttons with a small picture of every graph. */
-const graphTiles = (chosen, pick) => el('div', { className: 'graphs' }, Object.entries(GRAPHS).map(([id, [name]]) => {
-  const b = el('button', { type: 'button', 'aria-pressed': String(id === chosen), onclick: () => pick(id) }, thumbnail(id, COLORS), name);
+const graphTiles = (chosen, pick) => el('div', { className: 'graphgroups' }, Object.entries(GROUPS).map(([label, ids]) => el('div', { role: 'group', 'aria-label': label }, el('p', {}, label), el('div', { className: 'graphs' }, ids.map(id => {
+  const b = el('button', { type: 'button', 'aria-pressed': String(id === chosen), onclick: () => pick(id) }, thumbnail(id, COLORS), GRAPHS[id][0]);
   b.dataset.k = 'g' + id;
   return b;
-}));
+})))));
 const KIND_COLOR = { poll: 0, words: 2, quiz: 4 };
 const code = location.pathname.match(/\/host\/(\d{6})$/)?.[1];
 try { localStorage.removeItem('sas-events'); } catch {} // older versions kept host links in the browser

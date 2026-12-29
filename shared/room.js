@@ -2,7 +2,7 @@
 // Pure JavaScript with no Node imports, so the same code can run in a browser demo.
 
 export const COLORS = 6;
-export const GRAPHS = ['peaks', 'rings', 'threads', 'lines', 'gauges', 'blocks', 'donut']; // drawn in public/graphs.js
+export const GRAPHS = ['peaks', 'rings', 'threads', 'bars', 'columns', 'pie', 'donut', 'lines', 'area', 'blocks', 'bubbles', 'squares', 'gauges']; // drawn in public/graphs.js
 export const MAX_PEOPLE = 3000;
 const WORDS_EACH = 3;
 const FLUSH_MS = 80;

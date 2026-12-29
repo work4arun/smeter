@@ -1,5 +1,5 @@
 // The big screen: decides what each moment of the event looks like and drives the Stage.
-import { GRAPHS, makeGraph } from './graphs.js';
+import { GRAPHS, GROUPS, makeGraph } from './graphs.js';
 import { ACCENT, COLORS, INK, Stage } from './stage.js';
 import { el } from './net.js';
 import qrcode from './vendor/qrcode.js';
@@ -33,7 +33,7 @@ export function mountScreen(root, { send, join, close = () => {}, keys = true })
   const full = el('button', { onclick: () => toggleFull() }, 'Full screen');
   const move = el('button', { onclick: () => { stage.allowMotion(); move.remove(); } }, 'Turn on animation');
   const pick = el('select', { 'aria-label': 'Graph', hidden: true, onchange: () => { send({ t: 'graph', graph: pick.value }); pick.blur(); } },
-    ...Object.entries(GRAPHS).map(([id, [name]]) => el('option', { value: id }, name)));
+    ...Object.entries(GROUPS).map(([label, ids]) => el('optgroup', { label }, ids.map(id => el('option', { value: id }, GRAPHS[id][0])))));
   const bar = el('div', { className: 'bar' }, move, pick, full, go);
   const notice = el('div', { className: 'notice', hidden: true });
   root.classList.add('screen');

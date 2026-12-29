@@ -13,6 +13,10 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const sum = list => list.reduce((a, b) => a + b, 0);
 const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 const mix = (a, b, t) => { const p = hex(a), q = hex(b); return `rgb(${p.map((v, i) => Math.round(lerp(v, q[i], t))).join(' ')})`; };
+/** Where a scale ends, so the longest bar or line fills most of it. */
+const ceiling = max => max > 0.78 ? 1 : max > 0.56 ? 0.8 : max > 0.38 ? 0.6 : 0.4;
+/** The same for bars, which leave more empty space when every answer is small. */
+const barCeiling = max => max > 0 && max <= 0.28 ? 0.3 : ceiling(max);
 const percent = v => `${Math.round(v * 100)}%`;
 
 /** How many votes each answer had after every vote, in the order they came in. */
@@ -110,6 +114,15 @@ class Graph {
   color(a) { return mix(this.colors[a], FADED, this.dim[a]); }
   write(cx, font, text, x, y, size, { weight = 500, color = SOFT, align = 'center' } = {}) {
     cx.font = `${weight} ${size}px ${font}`; cx.fillStyle = color; cx.textAlign = align; cx.textBaseline = 'alphabetic'; cx.fillText(text, x, y);
+  }
+  /** How visible the grid line at i times 10% is. Every second one goes when the scale is long. */
+  tick10(i) { return clamp((this.top + 0.02 - i / 10) / 0.02, 0, 1) * (i % 2 ? clamp((0.45 - this.top) / 0.05, 0, 1) : 1); }
+  /** Light passes slowly through a shape. */
+  sheen(cx, a, x, y, w, h, r) {
+    if (this.calm || w < 1) return;
+    const f = (this.time * 0.14 - a * 0.06 + 1) % 1, s = x + (w + 120 * this.u) * f - 60 * this.u, g = cx.createLinearGradient(s - 60 * this.u, 0, s + 60 * this.u, 0);
+    g.addColorStop(0, 'rgb(255 255 255 / 0)'); g.addColorStop(0.5, 'rgb(255 255 255 / .13)'); g.addColorStop(1, 'rgb(255 255 255 / 0)');
+    cx.fillStyle = g; cx.beginPath(); cx.roundRect(x, y, w, h, r); cx.fill();
   }
   drawLeads(cx) {
     cx.strokeStyle = LINK; cx.lineWidth = Math.max(1, 1.5 * this.u);
@@ -332,7 +345,7 @@ class Lines extends Graph {
   move(f = 1) {
     let max = 0;
     for (let i = this.from; i <= Math.ceil(this.shown); i++) for (const v of this.rows[i] ?? []) max = Math.max(max, v);
-    const top = !max ? this.top ?? 1 : max > 0.78 ? 1 : max > 0.56 ? 0.8 : max > 0.38 ? 0.6 : 0.4;
+    const top = max ? ceiling(max) : this.top ?? 1;
     this.top = lerp(this.top ?? top, top, f * 0.6);
     const now = this.at(Math.max(this.shown, Math.min(1, this.n)));
     this.ends = this.each.map(a => ({ x: this.X(this.shown), y: this.Y(now[a]) }));
@@ -430,11 +443,7 @@ class Blocks extends Graph {
       cx.fillStyle = on ? this.color(a) : PALE;
       cx.beginPath(); cx.roundRect(x, y1 - h, w, h, Math.min(8 * u, w / 2)); cx.fill();
       if (!on || this.mini) continue;
-      if (!this.calm) { // light passes slowly through every block
-        const f = (this.time * 0.14 - a * 0.06 + 1) % 1, s = x + (w + 120 * u) * f - 60 * u, g = cx.createLinearGradient(s - 60 * u, 0, s + 60 * u, 0);
-        g.addColorStop(0, 'rgb(255 255 255 / 0)'); g.addColorStop(0.5, 'rgb(255 255 255 / .13)'); g.addColorStop(1, 'rgb(255 255 255 / 0)');
-        cx.fillStyle = g; cx.beginPath(); cx.roundRect(x, y1 - h, w, h, Math.min(8 * u, w / 2)); cx.fill();
-      }
+      this.sheen(cx, a, x, y1 - h, w, h, Math.min(8 * u, w / 2));
       if (this.inside(a)) this.write(cx, font, percent(this.sh[a]), x + 24 * u, y1 - 34 * u, Math.min(150 * u, w * 0.36), { weight: 700, align: 'left', color: mix('#FFFFFF', INK, this.dim[a]) });
     }
     if (on && !this.mini) this.drawLeads(cx);
@@ -473,10 +482,255 @@ class Donut extends Rings {
   }
 }
 
+// One bar per answer, side by side in rows, on a scale that starts at zero.
+class Bars extends Graph {
+  shape() {
+    const { W, H, k, u, mini } = this;
+    Object.assign(this, mini ? { x0: W * 0.1, x1: W * 0.88, y0: H * 0.21, y1: H * 0.86 } : { x0: W * 0.35, x1: W * 0.87, y0: H * 0.2, y1: H * 0.835 });
+    this.slot = (this.y1 - this.y0) / k; this.thick = Math.min(this.slot * (mini ? 0.66 : 0.52), 92 * u);
+    this.labelW = this.x0 - W * 0.05 - 26 * u;
+  }
+  move(f = 1) { const top = barCeiling(Math.max(...this.sh)); this.top = lerp(this.top ?? top, top, f * 0.6); }
+  mid(a) { return this.y0 + this.slot * (a + 0.5); }
+  end(a) { return this.x0 + (this.x1 - this.x0) * this.sh[a] / this.top; }
+  inside() { return true; } // the percentage is at the end of the bar, not in the label
+  spot(a, f) { return { x: this.end(a), y: this.mid(a) + (f - 0.5) * this.thick }; }
+  place(labels) { labels.forEach((l, a) => { l.x = this.x0 - 26 * this.u - l.w; l.y = this.mid(a); l.align = 'right'; }); spread(labels, this.H * 0.18, this.H * 0.89); }
+  draw(cx, font) {
+    const { x0, x1, y0, y1, u, thick, mini } = this, e = 1 - (1 - this.grow) ** 3;
+    cx.lineWidth = Math.max(1, 1.5 * u);
+    if (!mini) for (let i = 0; i <= 10; i++) {
+      const g = i / 10, x = x0 + (x1 - x0) * g / this.top, a = this.tick10(i);
+      if (!a) continue;
+      cx.globalAlpha = this.grow * a; cx.strokeStyle = g ? PALE : '#B9C0CF';
+      cx.beginPath(); cx.moveTo(x, y0); cx.lineTo(x, y1); cx.stroke();
+      this.write(cx, font, percent(g), x, y1 + 30 * u, 24 * u);
+    }
+    cx.globalAlpha = this.grow;
+    for (const a of this.each) {
+      const w = (this.end(a) - x0) * e, y = this.mid(a) - thick / 2, r = Math.min(8 * u, w);
+      if (w > 0.5) {
+        cx.fillStyle = this.color(a); cx.beginPath(); cx.roundRect(x0, y, w, thick, [0, r, r, 0]); cx.fill();
+        if (!mini) this.sheen(cx, a, x0, y, w, thick, [0, r, r, 0]);
+      }
+      if (!mini && this.tally().n) this.write(cx, font, percent(this.sh[a]), x0 + w + 18 * u, this.mid(a) + 19 * u, 54 * u, { weight: 700, align: 'left', color: mix(INK, '#737B8C', this.dim[a]) });
+    }
+    cx.globalAlpha = 1;
+  }
+}
+
+// The same, standing up.
+class Columns extends Graph {
+  shape() {
+    const { W, H, k, u, mini } = this;
+    Object.assign(this, mini ? { x0: W * 0.1, x1: W * 0.9, y0: H * 0.21, y1: H * 0.86 } : { x0: W * 0.05 + 70 * u, x1: W * 0.95, y0: H * 0.265, y1: H * 0.66 });
+    this.slot = (this.x1 - this.x0) / k; this.thick = Math.min(this.slot * (mini ? 0.7 : 0.56), 230 * u);
+    this.labelW = this.slot - 20 * u;
+  }
+  move(f = 1) {
+    if (!this.mini) this.y1 = Math.min(this.H * 0.7, this.H * 0.885 - this.labelH);
+    const top = barCeiling(Math.max(...this.sh)); this.top = lerp(this.top ?? top, top, f * 0.6);
+  }
+  mid(a) { return this.x0 + this.slot * (a + 0.5); }
+  end(a) { return this.y1 - (this.y1 - this.y0) * this.sh[a] / this.top; }
+  inside() { return true; } // the percentage is on top of the column
+  spot(a, f) { return { x: this.mid(a) + (f - 0.5) * this.thick, y: this.end(a) }; }
+  place(labels) { labels.forEach((l, a) => { l.x = this.mid(a) - l.w / 2; l.y = this.y1 + 6 * this.u + l.h / 2; l.align = 'mid'; }); }
+  draw(cx, font) {
+    const { x0, x1, y0, y1, u, thick, mini } = this, e = 1 - (1 - this.grow) ** 3;
+    cx.lineWidth = Math.max(1, 1.5 * u);
+    if (!mini) for (let i = 0; i <= 10; i++) {
+      const g = i / 10, y = y1 - (y1 - y0) * g / this.top, a = this.tick10(i);
+      if (!a) continue;
+      cx.globalAlpha = this.grow * a; cx.strokeStyle = g ? PALE : '#B9C0CF';
+      cx.beginPath(); cx.moveTo(x0, y); cx.lineTo(x1, y); cx.stroke();
+      this.write(cx, font, percent(g), x0 - 16 * u, y + 8 * u, 24 * u, { align: 'right' });
+    }
+    cx.globalAlpha = this.grow;
+    for (const a of this.each) {
+      const h = (y1 - this.end(a)) * e, x = this.mid(a) - thick / 2, r = Math.min(8 * u, h);
+      if (h > 0.5) {
+        cx.fillStyle = this.color(a); cx.beginPath(); cx.roundRect(x, y1 - h, thick, h, [r, r, 0, 0]); cx.fill();
+        if (!mini) this.sheen(cx, a, x, y1 - h, thick, h, [r, r, 0, 0]);
+      }
+      if (mini || !this.tally().n) continue;
+      const tx = this.mid(a), ty = y1 - h - 16 * u;
+      cx.lineJoin = 'round'; cx.strokeStyle = '#fff'; cx.lineWidth = 10 * u; cx.font = `700 ${54 * u}px ${font}`; cx.textAlign = 'center'; cx.strokeText(percent(this.sh[a]), tx, ty); // keeps grid lines off the number
+      this.write(cx, font, percent(this.sh[a]), tx, ty, 54 * u, { weight: 700, color: mix(INK, '#737B8C', this.dim[a]) });
+    }
+    cx.globalAlpha = 1;
+  }
+}
+
+// A full circle divided by answer. The right answer of a quiz slides out a little.
+class Pie extends Donut {
+  draw(cx) {
+    const { x, y, R, u } = this, up = Math.PI / 2, { n } = this.tally(), e = 1 - (1 - this.grow) ** 3;
+    cx.globalAlpha = this.grow; cx.lineJoin = 'round';
+    if (!n) { cx.fillStyle = PALE; cx.beginPath(); cx.arc(x, y, R * e, 0, TAU); cx.fill(); cx.globalAlpha = 1; return; }
+    if (this.best >= 0) this.out = lerp(this.out ?? 0, 1 - this.dim[this.best], this.calm ? 1 : 0.06);
+    for (const a of this.each) {
+      const from = this.rim[a] * e, to = this.rim[a + 1] * e, whole = to - from > TAU - 0.01;
+      if (to - from < 0.004) continue;
+      const m = (from + to) / 2, d = a === this.best && !whole ? (this.out ?? 0) * 22 * u : 0, px = x + d * Math.sin(m), py = y - d * Math.cos(m);
+      cx.beginPath(); if (!whole) cx.moveTo(px, py); cx.arc(px, py, R, from - up, to - up); cx.closePath();
+      cx.fillStyle = this.color(a); cx.fill();
+      cx.strokeStyle = '#fff'; cx.lineWidth = 5 * u; cx.stroke();
+    }
+    if (!this.mini) {
+      this.sheen(cx, 0, x - R, y - R, R * 2, R * 2, R);
+      this.drawLeads(cx);
+    }
+    cx.globalAlpha = 1;
+  }
+}
+
+// Every answer's share stacked to 100%, from the first votes to the latest.
+class Area extends Lines {
+  shape() {
+    super.shape();
+    const { W, H } = this;
+    if (this.mini) Object.assign(this, { x0: W * 0.1, x1: W * 0.9, y0: H * 0.21, y1: H * 0.86 });
+  }
+  /** Where each answer's band starts and stops, from the top down, after i votes. The first few votes count as one group. */
+  bands(i) { let s = 0; return [0, ...this.at(Math.max(i, Math.min(this.from, this.shown), Math.min(1, this.n))).map(v => s += v)].map(v => this.y0 + (this.y1 - this.y0) * v); }
+  move() {
+    this.top = 1;
+    this.edge = this.bands(this.shown);
+    this.ends = this.each.map(a => ({ x: this.X(this.shown), y: (this.edge[a] + this.edge[a + 1]) / 2 }));
+  }
+  spot(a, f) { return { x: this.ends[a].x, y: lerp(this.edge[a], this.edge[a + 1], f) }; }
+  draw(cx, font) {
+    const { x0, x1, y0, y1, u, n, from } = this, last = Math.floor(this.shown), step = Math.max(1, Math.floor(n / 300)), cols = [[x0, this.bands(0)]];
+    cx.lineWidth = Math.max(1, 1.5 * u); cx.globalAlpha = this.grow;
+    if (!this.mini) for (const g of [0, 0.25, 0.5, 0.75, 1]) {
+      cx.strokeStyle = g ? PALE : '#B9C0CF'; cx.beginPath(); cx.moveTo(x0, this.Y(g)); cx.lineTo(x1, this.Y(g)); cx.stroke();
+      this.write(cx, font, percent(g), x0 - 16 * u, this.Y(g) + 8 * u, 24 * u, { align: 'right' });
+    }
+    if (this.tally().n) {
+      for (let i = from; i < last; i += step) cols.push([this.X(i), this.bands(i)]);
+      cols.push([this.X(this.shown), this.edge]);
+      cx.lineJoin = 'round';
+      for (const a of this.each) {
+        if (!cols.some(([, b]) => b[a + 1] - b[a] > 0.3)) continue;
+        cx.beginPath();
+        for (const [x, b] of cols) cx.lineTo(x, b[a]);
+        for (let i = cols.length - 1; i >= 0; i--) cx.lineTo(cols[i][0], cols[i][1][a + 1]);
+        cx.closePath();
+        cx.fillStyle = this.color(a); cx.fill(); cx.strokeStyle = '#fff'; cx.lineWidth = Math.max(1, 4 * u); cx.stroke();
+      }
+      if (!this.mini) { this.sheen(cx, 0, x0, y0, this.X(this.shown) - x0, y1 - y0, 0); this.drawLeads(cx); }
+    }
+    if (!this.mini) {
+      this.write(cx, font, 'Votes received', x0, y1 + 36 * u, 24 * u, { align: 'left' });
+      this.write(cx, font, Math.round(this.span).toLocaleString(), x1, y1 + 36 * u, 24 * u, { align: 'right' });
+    }
+    cx.globalAlpha = 1;
+  }
+}
+
+// One circle per answer. The area of a circle, not its width, is its share.
+class Bubbles extends Graph {
+  shape() {
+    const { W, H, k, u, mini } = this, cw = W * (mini ? 0.84 : 0.92) / k;
+    this.R = Math.min(cw * 0.47, H * (mini ? 0.31 : 0.215)); this.y = H * (mini ? 0.535 : 0.455);
+    this.cx = this.each.map(a => W * (mini ? 0.08 : 0.04) + cw * (a + 0.5));
+    this.labelW = cw - 20 * u;
+  }
+  replay(s) { super.replay(s); this.had = null; }
+  move(f = 1) {
+    const high = Math.max(0.3, ...this.sh);
+    this.most = Math.max(high, lerp(this.most ?? high, high, f));
+    const { counts } = this.tally();
+    this.hit = this.each.map(a => this.had && counts[a] > this.had[a] && !((this.hit?.[a] ?? 0) > 0.55) ? 1 : (this.hit?.[a] ?? 0) * 0.965);
+    this.had = counts;
+  }
+  r(a) { return this.R * Math.sqrt(this.sh[a] / this.most); }
+  inside() { return true; } // the percentage is in the circle, or just above a small one
+  spot(a, f) { const th = f * TAU; return { x: this.cx[a] + this.r(a) * 0.8 * Math.sin(th), y: this.y - this.r(a) * 0.8 * Math.cos(th) }; }
+  place(labels) { labels.forEach((l, a) => { l.x = this.cx[a] - l.w / 2; l.y = this.y + this.R + 12 * this.u + l.h / 2; l.align = 'mid'; }); }
+  draw(cx, font) {
+    const { y, u } = this, e = 1 - (1 - this.grow) ** 3, on = this.tally().n;
+    for (const a of this.each) {
+      const x = this.cx[a], r = this.r(a) * e;
+      cx.globalAlpha = this.grow;
+      if (r > 0.5) {
+        const hit = this.hit[a];
+        if (!this.calm && !this.mini && hit > 0.05) { cx.globalAlpha = this.grow * hit * 0.45; cx.strokeStyle = this.color(a); cx.lineWidth = 4 * u; cx.beginPath(); cx.arc(x, y, r + (1 - hit) * 26 * u, 0, TAU); cx.stroke(); cx.globalAlpha = this.grow; }
+        cx.fillStyle = this.color(a); cx.beginPath(); cx.arc(x, y, r, 0, TAU); cx.fill();
+        if (!this.mini) this.sheen(cx, a, x - r, y - r, r * 2, r * 2, r);
+      }
+      if (this.mini || !on) continue;
+      const size = clamp(r * 0.62, 54 * u, 120 * u);
+      if (r > 74 * u) this.write(cx, font, percent(this.sh[a]), x, y + size * 0.35, size, { weight: 700, color: mix('#FFFFFF', INK, this.dim[a]) });
+      else this.write(cx, font, percent(this.sh[a]), x, y - r - 14 * u, 54 * u, { weight: 700, color: mix(INK, '#737B8C', this.dim[a]) });
+    }
+    cx.globalAlpha = 1;
+  }
+}
+
+/** Whole squares out of 100 for each answer. They always add up to 100. */
+export function outOf100(counts) {
+  const n = sum(counts);
+  if (!n) return counts.map(() => 0);
+  const exact = counts.map(c => c / n * 100), out = exact.map(Math.floor);
+  const next = exact.map((v, a) => [v - out[a], a]).sort((p, q) => q[0] - p[0] || p[1] - q[1]);
+  for (let i = 0, left = 100 - sum(out); i < left; i++) out[next[i][1]]++;
+  return out;
+}
+
+// A hundred squares, each one percent of the votes.
+class Squares extends Graph {
+  shape() {
+    const { W, H, u, mini } = this;
+    this.size = H * (mini ? 0.066 : 0.065); this.x0 = mini ? W / 2 - this.size * 5 : W * 0.15; this.y0 = H * 0.205;
+    this.lx = this.x0 + this.size * 10 + 60 * u;
+    this.labelW = W * 0.95 - this.lx;
+    this.cells ??= Array.from({ length: 100 }, () => ({ a: -1, t: 1 }));
+  }
+  move() {
+    const { n, counts } = this.tally();
+    this.parts = outOf100(counts);
+    let a = 0, end = this.parts[0];
+    this.cells.forEach((c, i) => {
+      while (n && i >= end) end += this.parts[++a];
+      const to = n ? a : -1;
+      if (c.a !== to) { c.a = to; c.t = 0; }
+      c.t = this.calm ? 1 : Math.min(1, c.t + 0.055);
+    });
+  }
+  /** The middle square of an answer, or the last one before it when it has none. */
+  at100(a, f) { const before = sum(this.parts.slice(0, a)); return clamp(Math.floor(before + this.parts[a] * f), 0, 99); }
+  spot(a, f) { const i = this.at100(a, f); return { x: this.x0 + (i % 10 + 0.5) * this.size, y: this.y0 + (Math.floor(i / 10) + 0.5) * this.size }; }
+  place(labels) {
+    let s = 0;
+    labels.forEach((l, a) => { l.x = this.lx; l.y = this.y0 + (s + this.parts[a] / 2) / 10 * this.size; s += this.parts[a]; l.align = 'left'; l.glide = true; });
+    spread(labels, this.H * 0.18, this.H * 0.885);
+  }
+  draw(cx) {
+    const { size, x0, y0, u, mini } = this, side = size - (mini ? 0.5 : 6 * u);
+    this.cells.forEach((c, i) => {
+      const x = x0 + (i % 10 + 0.5) * size, y = y0 + (Math.floor(i / 10) + 0.5) * size, wait = clamp(this.grow * 2 - i / 100, 0, 1);
+      const put = s => { cx.beginPath(); cx.roundRect(x - s / 2, y - s / 2, s, s, Math.min(6 * u, s / 2)); cx.fill(); };
+      cx.globalAlpha = wait; cx.fillStyle = PALE; put(side);
+      if (c.a < 0) return;
+      cx.fillStyle = this.color(c.a); put(side * (1 - (1 - c.t) ** 3));
+      if (mini || this.calm) return;
+      const d = (i % 10 + Math.floor(i / 10)) / 18 - ((this.time * 0.22) % 1.6 - 0.3); // light crosses the squares from corner to corner
+      if (Math.abs(d) < 0.16) { cx.globalAlpha = wait * 0.22 * Math.cos(d / 0.16 * Math.PI / 2); cx.fillStyle = '#fff'; put(side); }
+    });
+    cx.globalAlpha = 1;
+  }
+}
+
 export const GRAPHS = {
-  peaks: ['Peaks', Peaks], rings: ['Rings', Rings], threads: ['Threads', Threads], lines: ['Live lines', Lines],
-  gauges: ['Gauges', Gauges], blocks: ['Proportion blocks', Blocks], donut: ['Single ring', Donut],
+  peaks: ['Peaks', Peaks], rings: ['Rings', Rings], threads: ['Threads', Threads],
+  bars: ['Bar chart', Bars], columns: ['Column chart', Columns], pie: ['Pie chart', Pie], donut: ['Single ring', Donut],
+  lines: ['Live lines', Lines], area: ['Stacked area', Area], blocks: ['Proportion blocks', Blocks],
+  bubbles: ['Bubble chart', Bubbles], squares: ['100 squares', Squares], gauges: ['Gauges', Gauges],
 };
+/** How a list of graphs is divided up for the host. */
+export const GROUPS = { 'SASMeter graphs': ['peaks', 'rings', 'threads'], 'Standard charts': Object.keys(GRAPHS).slice(3) };
 export const graphName = id => GRAPHS[id]?.[0] ?? GRAPHS.peaks[0];
 export const makeGraph = (id, colors) => new (GRAPHS[id]?.[1] ?? Peaks)(colors);
 

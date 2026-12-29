@@ -51,6 +51,8 @@ a { color: var(--accent); }
 .saved { color: var(--soft); min-width: 11em; }
 @media (max-width: 800px) { .show, .edit { grid-template-columns: 1fr; } .live .next { width: 100%; } #host { padding: 18px 16px 50px; } }
 
+.graphgroups { display: grid; gap: 14px; }
+.graphgroups p { font-size: 14px; color: var(--soft); margin-bottom: 6px; }
 .graphs { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
 .graphs button { background: #fff; border: 1.5px solid var(--line); border-radius: 8px; padding: 6px 8px 8px; display: grid; gap: 4px; justify-items: center; font-weight: 700; font-size: 14px; line-height: 1.2; }
 .graphs button:hover { border-color: var(--accent); }
