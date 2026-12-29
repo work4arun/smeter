@@ -1,0 +1,198 @@
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import { randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
+import { mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { WebSocketServer } from 'ws';
+import { Room, sampleDeck } from '../shared/room.js';
+
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const PUBLIC = path.join(root, 'public');
+const DATA = process.env.DATA_DIR || path.join(root, 'data');
+const PORT = Number(process.env.PORT) || 3000;
+const MAX_EVENTS = 500;
+
+// ---- events, kept in memory and saved to data/<code>.json ----------------
+const rooms = new Map();
+const dirty = new Set();
+
+function addRoom(data) {
+  const room = new Room(data, { onDirty: () => dirty.add(room) });
+  rooms.set(data.code, room);
+  return room;
+}
+
+let saving = false;
+async function save() {
+  if (saving) return;
+  saving = true;
+  for (const room of [...dirty]) {
+    dirty.delete(room);
+    const file = path.join(DATA, `${room.d.code}.json`);
+    try {
+      await writeFile(file + '.tmp', JSON.stringify(room), { mode: 0o600 });
+      await rename(file + '.tmp', file);
+    } catch (err) {
+      dirty.add(room);
+      console.error(`Could not save event ${room.d.code}: ${err.message}`);
+      break;
+    }
+  }
+  saving = false;
+}
+
+await mkdir(DATA, { recursive: true });
+for (const f of await readdir(DATA)) {
+  if (!/^\d{6}\.json$/.test(f)) continue;
+  try { addRoom(JSON.parse(await readFile(path.join(DATA, f), 'utf8'))); }
+  catch (err) { console.error(`Skipped ${f}: ${err.message}`); }
+}
+setInterval(save, 1000).unref();
+
+const keyOk = (room, key) => {
+  const a = Buffer.from(String(key ?? '')), b = Buffer.from(room.d.key);
+  return a.length === b.length && timingSafeEqual(a, b);
+};
+
+/** Address phones should use. On a laptop that is its Wi-Fi address, not localhost. */
+function joinBase(req) {
+  if (process.env.PUBLIC_URL) return process.env.PUBLIC_URL.replace(/\/+$/, '');
+  const host = req.headers.host ?? '';
+  if (!/^(localhost|127\.|\[::1\])/.test(host)) return `${req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http'}://${host}`;
+  const nets = Object.entries(os.networkInterfaces()).filter(([name]) => !/^(utun|bridge|docker|veth|vmnet)/.test(name)).flatMap(([, a]) => a);
+  const lan = nets.find(a => a.family === 'IPv4' && !a.internal);
+  return `http://${lan ? lan.address : 'localhost'}:${PORT}`;
+}
+
+// ---- http -----------------------------------------------------------------
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' };
+const HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+  'Content-Security-Policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ws: wss:; frame-ancestors 'none'; base-uri 'none'",
+};
+
+const json = (res, status, body) => {
+  res.writeHead(status, { ...HEADERS, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+  res.end(JSON.stringify(body));
+};
+
+async function body(req) {
+  const parts = [];
+  let size = 0;
+  for await (const c of req) {
+    if ((size += c.length) > 200_000) throw new Error('That is too much to save at once.');
+    parts.push(c);
+  }
+  return JSON.parse(Buffer.concat(parts).toString() || '{}');
+}
+
+async function api(req, res, url) {
+  if (url.pathname === '/api/info') return json(res, 200, { join: joinBase(req) });
+  if (url.pathname === '/api/events' && req.method === 'POST') {
+    if (rooms.size >= MAX_EVENTS) return json(res, 507, { error: 'This server is holding too many events. Delete old files in its data folder.' });
+    let code;
+    do code = String(randomInt(100000, 1000000)); while (rooms.has(code));
+    const room = addRoom({ code, key: randomBytes(16).toString('hex'), title: 'Company event', deck: sampleDeck() });
+    dirty.add(room);
+    return json(res, 201, { code, key: room.d.key });
+  }
+  const m = url.pathname.match(/^\/api\/events\/(\d{6})$/);
+  const room = m && rooms.get(m[1]);
+  if (!room || !keyOk(room, req.headers['x-host-key'])) return json(res, 404, { error: 'This event was not found, or the host link is wrong.' });
+  if (req.method === 'PUT') {
+    try { const b = await body(req); room.setDeck(b.title, b.deck); }
+    catch (err) { return json(res, 400, { error: err.message }); }
+  } else if (req.method !== 'GET') return json(res, 405, { error: 'Not allowed.' });
+  json(res, 200, { title: room.d.title, deck: room.d.deck });
+}
+
+function pageFor(p) {
+  if (p === '/' || /^\/j\/\d{6}$/.test(p)) return 'phone.html';
+  if (p === '/host' || /^\/host\/\d{6}$/.test(p)) return 'host.html';
+  if (/^\/screen\/\d{6}$/.test(p)) return 'screen.html';
+  return /^\/(vendor\/)?[a-z0-9-]+\.(js|css|woff2|svg)$/.test(p) ? p.slice(1) : null;
+}
+
+const server = http.createServer(async (req, res) => {
+  try {
+    const url = new URL(req.url, 'http://x');
+    if (url.pathname.startsWith('/api/')) return await api(req, res, url);
+    const file = pageFor(url.pathname);
+    if (!file) return json(res, 404, { error: 'Page not found.' });
+    const data = await readFile(path.join(PUBLIC, file));
+    res.writeHead(200, { ...HEADERS, 'Content-Type': TYPES[path.extname(file)], 'Cache-Control': file.endsWith('.woff2') ? 'public, max-age=604800' : 'no-cache' });
+    res.end(data);
+  } catch (err) {
+    if (err.code !== 'ENOENT') console.error(err);
+    if (!res.headersSent) json(res, err.code === 'ENOENT' ? 404 : 500, { error: err.code === 'ENOENT' ? 'Page not found.' : 'Something went wrong on the server.' });
+  }
+});
+
+// ---- live connections -------------------------------------------------------
+const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 4096 });
+
+wss.on('connection', ws => {
+  let room, client, budget = 20;
+  ws.alive = true;
+  ws.refill = () => { budget = 20; };
+  // Screens share one message object, so it is turned into text only once.
+  const send = m => { if (ws.readyState === 1) ws.send(textOf(m)); };
+  const refuse = (error, fatal = true) => { send({ t: 'error', error, fatal }); };
+
+  ws.on('pong', () => { ws.alive = true; });
+  ws.on('error', () => {});
+  ws.on('close', () => { if (client) room.detach(client); });
+  ws.on('message', raw => {
+    if (--budget < 0) return;
+    let m;
+    try { m = JSON.parse(raw); } catch { return; }
+    if (!m || typeof m !== 'object') return;
+    if (!client) {
+      if (m.t !== 'hello') return;
+      room = rooms.get(String(m.code));
+      if (!room) return refuse('No event has that code. Check the number on the big screen.');
+      if (m.role === 'screen') {
+        if (!keyOk(room, m.key)) return refuse('This link cannot control the event. Open it again from your host page.');
+        client = { role: 'screen', send };
+      } else {
+        const token = String(m.token ?? '');
+        if (!/^[0-9a-f]{32}$/.test(token)) return refuse('Reload the page and join again.');
+        if (!m.name && !room.knows(token)) return send({ t: 'who', title: room.d.title });
+        try { client = { role: 'phone', n: room.join(token, m.name).n, send }; }
+        catch (err) { return refuse(err.message, false); }
+      }
+      return room.attach(client);
+    }
+    if (client.role === 'phone') {
+      if (m.t === 'answer') send({ t: 'got', q: m.q, v: m.v, ok: room.answer(client.n, m.q, m.v) });
+      else if (m.t === 'applaud') room.applaud();
+    } else if (m.t === 'next') { if (m.phase === room.d.phase && m.index === room.d.index) room.next(); } // ignore double presses
+    else if (m.t === 'reset') room.reset();
+    else if (m.t === 'bots') room.addBots(m.count);
+    else if (m.t === 'unword') room.hideWord(m.w);
+  });
+});
+
+const texts = new WeakMap();
+function textOf(m) {
+  let s = texts.get(m);
+  if (!s) texts.set(m, s = JSON.stringify(m));
+  return s;
+}
+
+setInterval(() => { for (const ws of wss.clients) ws.refill(); }, 2000).unref();
+setInterval(() => {
+  for (const ws of wss.clients) { if (!ws.alive) { ws.terminate(); continue; } ws.alive = false; ws.ping(); }
+}, 25000).unref();
+
+server.on('error', err => {
+  console.error(err.code === 'EADDRINUSE' ? `Port ${PORT} is already in use. Try: PORT=3001 npm start` : err.message);
+  process.exit(1);
+});
+server.listen(PORT, () => {
+  console.log(`SASMeter is running.\n  Host page:   http://localhost:${PORT}/host\n  Phones join: ${joinBase({ headers: { host: 'localhost' } })}`);
+});
+
+for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, async () => { while (saving) await new Promise(r => setTimeout(r, 20)); await save(); process.exit(0); });

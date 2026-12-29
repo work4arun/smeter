@@ -1,0 +1,14 @@
+@font-face { font-family: "Schibsted Grotesk"; src: url(/vendor/schibsted-grotesk.woff2) format("woff2"); font-weight: 400 900; font-display: swap; }
+:root {
+  color-scheme: light;
+  --ink: #14161F; --soft: #565E70; --line: #DDE1EA; --pale: #F3F5F9; --accent: #2440E0; --bad: #C9283E;
+  --c0: #2440E0; --c1: #B86400; --c2: #00857A; --c3: #8A2C7B; --c4: #0A7CAD; --c5: #47536B;
+  --glide: cubic-bezier(.16, 1, .3, 1);
+}
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+body { font-family: "Schibsted Grotesk", system-ui, sans-serif; background: #fff; color: var(--ink); -webkit-font-smoothing: antialiased; }
+button, input, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; border: 0; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+h1, h2 { font-weight: 600; line-height: 1.08; letter-spacing: -.022em; text-wrap: balance; overflow-wrap: anywhere; }

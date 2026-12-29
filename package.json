@@ -1,0 +1,14 @@
+{
+  "name": "sasmeter",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Live polls, word clouds and quizzes for company events",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node server/index.js",
+    "test": "node --test test/*.test.js",
+    "crowd": "node tools/crowd.js"
+  },
+  "dependencies": { "ws": "^8.18.0" }
+}
