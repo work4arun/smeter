@@ -1,5 +1,5 @@
 import { connect, el } from '/net.js';
-import { nextLabel } from '/screen.js';
+import { mountScreen, nextLabel } from '/screen.js';
 
 const root = document.getElementById('host');
 const KINDS = { poll: 'Poll', words: 'Word cloud', quiz: 'Quiz question' };
@@ -42,8 +42,9 @@ async function event() {
   const title = el('input', { className: 't', value: data.title, 'aria-label': 'Event name', maxLength: 80, oninput: () => later() });
   const saved = el('span', { className: 'saved', role: 'status' });
   const livePane = el('section', { className: 'live' }), errorBox = el('p', { className: 'error', role: 'alert', hidden: true });
+  const stageBox = el('div', { 'aria-label': 'Live preview of the big screen' });
   const listPane = el('div'), formPane = el('div'), edit = el('section', { className: 'edit' }, listPane, formPane);
-  root.replaceChildren(el('div', { className: 'head' }, title, saved, el('a', { className: 'btn', href: '/host' }, 'All events')), livePane, errorBox, edit);
+  root.replaceChildren(el('div', { className: 'head' }, title, saved, el('a', { className: 'btn', href: '/host' }, 'All events')), el('section', { className: 'show' }, el('div', { className: 'preview' }, stageBox), livePane), errorBox, edit);
 
   // ---- saving, a moment after the last change --------------------------------
   let timer, pending = false;
@@ -62,8 +63,10 @@ async function event() {
   }
 
   // ---- running the event -------------------------------------------------------
+  const preview = mountScreen(stageBox, { send: () => {}, join, keys: false });
   const conn = connect(() => ({ role: 'screen', code, key }), m => {
     if (m.t === 'error') { errorBox.textContent = m.error; errorBox.hidden = false; if (m.fatal) conn.close(); return; }
+    preview.receive(m);
     if (m.t === 'state') {
       s = m; people = m.people.length;
       votes = new Map(m.votes ?? []); words = new Map(m.words ?? []);
@@ -75,7 +78,7 @@ async function event() {
       for (const [w, n] of m.words) { words.set(w, (words.get(w) ?? 0) + 1); voters.add(n); }
     } else if (m.t === 'unword') words.delete(m.w);
     drawLive();
-  }, ok => { livePane.inert = !ok; saved.textContent = ok ? '' : 'Connection lost. Trying again.'; });
+  }, ok => { preview.online(ok); livePane.inert = !ok; saved.textContent = ok ? '' : 'Connection lost. Trying again.'; });
 
   let queued = false;
   function drawLive() { if (!queued) { queued = true; setTimeout(() => { queued = false; paintLive(); }, 60); } }
@@ -98,6 +101,7 @@ async function event() {
       results,
       el('div', { className: 'tools' },
         el('a', { className: 'btn', href: `/screen/${code}#${key}`, target: 'sas-screen' }, 'Open the big screen'),
+        preview.stage.calm && btn('motion', 'Turn on animation', () => { preview.stage.allowMotion(); drawLive(); }),
         lobby && btn('bots', 'Rehearse with 150 pretend people', () => conn.send({ t: 'bots', count: 150 })),
         !lobby && btn('reset', restartArmed ? 'Press again to clear all answers' : 'Restart event', () => {
           if (restartArmed) { restartArmed = false; conn.send({ t: 'reset' }); return; }

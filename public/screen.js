@@ -24,17 +24,19 @@ export function qrSvg(text) {
   return svg;
 }
 
-export function mountScreen(root, { send, join, close = () => {} }) {
+export function mountScreen(root, { send, join, close = () => {}, keys = true }) {
   const canvas = el('canvas', { className: 'dots' });
   const layer = el('div');
   const status = el('div', { className: 'sr', 'aria-live': 'polite' });
   const go = el('button', { className: 'go', onclick: () => next() });
   const full = el('button', { onclick: () => toggleFull() }, 'Full screen');
-  const bar = el('div', { className: 'bar' }, full, go);
+  const move = el('button', { onclick: () => { stage.allowMotion(); move.remove(); } }, 'Turn on animation');
+  const bar = el('div', { className: 'bar' }, move, full, go);
   const notice = el('div', { className: 'notice', hidden: true });
   root.classList.add('screen');
   root.replaceChildren(canvas, layer, status, bar, notice);
   const stage = new Stage(canvas);
+  if (!stage.calm) move.remove();
 
   let s = null, scene = '', votes = new Map(), voters = new Set(), place = () => {}, everyFrame = () => {}, endsAt = 0;
   const joinShort = join.replace(/^https?:\/\//, '');
@@ -47,7 +49,7 @@ export function mountScreen(root, { send, join, close = () => {} }) {
     if (['ArrowRight', ' ', 'PageDown', 'Enter'].includes(e.key)) { e.preventDefault(); if (!e.repeat) next(); }
     else if (e.key === 'f') toggleFull();
   };
-  addEventListener('keydown', onKey);
+  if (keys) addEventListener('keydown', onKey);
   let hideBar;
   root.addEventListener('pointermove', () => { bar.classList.add('show'); clearTimeout(hideBar); hideBar = setTimeout(() => bar.classList.remove('show'), 2200); });
 

@@ -15,6 +15,9 @@ const rand = (a, b) => a + Math.random() * (b - a);
 const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
 const near = (d, w) => Math.exp(-((d / w) ** 2));
 
+// Someone whose computer asks for less motion can still choose to see it here.
+const motionChosen = () => { try { return localStorage.getItem('sas-motion') === 'on'; } catch { return false; } };
+
 export class Stage {
   constructor(canvas) {
     this.cv = canvas;
@@ -29,19 +32,27 @@ export class Stage {
     this.time = 0;
     this.waveY = 0.8;
     this.band = 0.2;
-    this.calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.calm = matchMedia('(prefers-reduced-motion: reduce)').matches && !motionChosen();
+    // Stand-in size: a page can start inside a hidden frame that has no size yet.
+    Object.assign(this, { W: 1280, H: 720, d: 1, u: 2 / 3 });
     this.onresize = () => {};
     new ResizeObserver(() => this.resize()).observe(canvas);
     this.resize();
     let last = performance.now();
     const frame = t => {
-      const dt = Math.min(0.034, (t - last) / 1000);
+      requestAnimationFrame(frame); // first, so one bad frame cannot stop the show
+      // The first frame can carry a time from before this code ran.
+      const dt = clamp((t - last) / 1000, 0, 0.034);
       last = t;
       this.tick(dt);
       this.draw();
-      requestAnimationFrame(frame);
     };
     requestAnimationFrame(frame);
+  }
+
+  allowMotion() {
+    this.calm = false;
+    try { localStorage.setItem('sas-motion', 'on'); } catch {}
   }
 
   resize() {
@@ -286,7 +297,7 @@ export class Stage {
     for (const d of this.dots.values()) {
       if (d.x === null) continue;
       cx.fillStyle = `rgb(${d.c[0] | 0} ${d.c[1] | 0} ${d.c[2] | 0})`;
-      cx.beginPath(); cx.arc(d.x, d.y, d.r, 0, 7); cx.fill();
+      cx.beginPath(); cx.arc(d.x, d.y, Math.max(0, d.r), 0, 7); cx.fill();
     }
 
     cx.font = `600 ${25 * u}px ${FONT}`; cx.fillStyle = INK;
