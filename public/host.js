@@ -1,16 +1,16 @@
 import { base, connect, el } from './net.js';
 import { mountScreen, nextLabel } from './screen.js';
-import { GRAPHS, GROUPS, thumbnail } from './graphs.js';
+import { GRAPHS, thumbnail } from './graphs.js';
 import { COLORS } from './stage.js';
 
 const root = document.getElementById('host');
 const KINDS = { poll: 'Poll', words: 'Word cloud', quiz: 'Quiz question' };
 /** Buttons with a small picture of every graph. */
-const graphTiles = (chosen, pick) => el('div', { className: 'graphgroups' }, Object.entries(GROUPS).map(([label, ids]) => el('div', { role: 'group', 'aria-label': label }, el('p', {}, label), el('div', { className: 'graphs' }, ids.map(id => {
-  const b = el('button', { type: 'button', 'aria-pressed': String(id === chosen), onclick: () => pick(id) }, thumbnail(id, COLORS), GRAPHS[id][0]);
+const graphTiles = (chosen, pick) => el('div', { className: 'graphs' }, Object.entries(GRAPHS).map(([id, [name]]) => {
+  const b = el('button', { type: 'button', 'aria-pressed': String(id === chosen), onclick: () => pick(id) }, thumbnail(id, COLORS), name);
   b.dataset.k = 'g' + id;
   return b;
-})))));
+}));
 const KIND_COLOR = { poll: 0, words: 2, quiz: 4 };
 const code = location.pathname.match(/\/host\/(\d{6})$/)?.[1];
 try { localStorage.removeItem('sas-events'); } catch {} // older versions kept host links in the browser
@@ -130,6 +130,7 @@ async function event() {
     else if (tilesFor !== q.graph) { tilesFor = q.graph; tiles = el('div', { className: 'pickgraph' }, el('p', {}, hidden ? 'Show the result as' : 'Show as'), graphTiles(q.graph, graph => conn.send({ t: 'graph', graph }))); }
     livePane.replaceChildren(...[
       el('div', { className: 'now' }, el('div', {}, el('h2', {}, head), sub && el('p', {}, sub),
+        s.phase !== 'end' && el('p', { className: 'joincode' }, 'Join code ', el('b', {}, `${code.slice(0, 3)} ${code.slice(3)}`)),
         lobby && el('p', {}, 'Join link: ', el('a', { className: 'link', href: `${join}/j/${code}`, target: '_blank' }, `${join}/j/${code}`))),
         label && btn('next', label, async () => { if (lobby && pending && !await save()) return; conn.send({ t: 'next', phase: s.phase, index: s.index }); }, 'next')),
       results,
@@ -154,7 +155,7 @@ async function event() {
       el('ol', { className: 'deck' }, deck.map((q, i) => el('li', {}, el('button', { className: i === at ? 'on' : '', 'aria-current': i === at ? 'true' : null, style: { '--c': `var(--c${KIND_COLOR[q.type]})` }, onclick: () => { at = i; draw(); } }, el('span', {}, q.text || 'New question', el('small', {}, KINDS[q.type])))))),
       el('div', { className: 'adds' }, Object.entries(KINDS).map(([type, label]) => el('button', { className: 'btn', onclick: () => {
         const q = { type, text: '' };
-        if (type !== 'words') Object.assign(q, { options: ['', ''], graph: 'peaks' });
+        if (type !== 'words') Object.assign(q, { options: ['', ''], graph: 'columns' });
         if (type === 'quiz') Object.assign(q, { correct: 0, seconds: 20 });
         at = deck.push(q) - 1;
         draw(); formPane.querySelector('textarea').focus();
@@ -174,7 +175,7 @@ async function event() {
       q.options.length < 6 && el('div', {}, el('button', { className: 'btn', onclick: () => { q.options.push(''); drawForm(); [...formPane.querySelectorAll('.line input:not([type=radio])')].pop().focus(); } }, 'Add answer'))));
     if (q.type === 'quiz') parts.push(el('label', { style: { 'max-width': '180px' } }, 'Seconds to answer', el('input', { type: 'number', min: 5, max: 120, value: q.seconds, onchange: e => { q.seconds = Math.min(120, Math.max(5, +e.target.value || 20)); e.target.value = q.seconds; later(); } })));
     if (q.type === 'poll') parts.push(el('label', { className: 'check' }, el('input', { type: 'checkbox', checked: !!q.hide, onchange: e => { q.hide = e.target.checked; later(); } }), 'Hide results until voting closes'));
-    if (q.options) parts.push(el('fieldset', {}, el('legend', { style: { 'margin-bottom': '8px' } }, 'Graph on the big screen'), graphTiles(q.graph ?? 'peaks', id => { q.graph = id; drawForm(); later(); formPane.querySelector(`[data-k=g${id}]`)?.focus(); })));
+    if (q.options) parts.push(el('fieldset', {}, el('legend', { style: { 'margin-bottom': '8px' } }, 'Graph on the big screen'), graphTiles(q.graph ?? 'columns', id => { q.graph = id; drawForm(); later(); formPane.querySelector(`[data-k=g${id}]`)?.focus(); })));
     if (q.type === 'words') parts.push(el('p', {}, 'Each person can send up to three words. Repeated words grow.'));
     parts.push(el('div', { className: 'row' },
       el('button', { className: 'btn', disabled: at === 0, onclick: () => move(-1) }, 'Move up'),

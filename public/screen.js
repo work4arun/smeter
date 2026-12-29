@@ -1,5 +1,5 @@
 // The big screen: decides what each moment of the event looks like and drives the Stage.
-import { GRAPHS, GROUPS, makeGraph } from './graphs.js';
+import { GRAPHS, makeGraph } from './graphs.js';
 import { ACCENT, COLORS, INK, Stage } from './stage.js';
 import { el } from './net.js';
 import qrcode from './vendor/qrcode.js';
@@ -33,7 +33,7 @@ export function mountScreen(root, { send, join, close = () => {}, keys = true })
   const full = el('button', { onclick: () => toggleFull() }, 'Full screen');
   const move = el('button', { onclick: () => { stage.allowMotion(); move.remove(); } }, 'Turn on animation');
   const pick = el('select', { 'aria-label': 'Graph', hidden: true, onchange: () => { send({ t: 'graph', graph: pick.value }); pick.blur(); } },
-    ...Object.entries(GROUPS).map(([label, ids]) => el('optgroup', { label }, ids.map(id => el('option', { value: id }, GRAPHS[id][0])))));
+    ...Object.entries(GRAPHS).map(([id, [name]]) => el('option', { value: id }, name)));
   const bar = el('div', { className: 'bar' }, move, pick, full, go);
   const notice = el('div', { className: 'notice', hidden: true });
   root.classList.add('screen');
@@ -77,7 +77,7 @@ export function mountScreen(root, { send, join, close = () => {}, keys = true })
     sideCount = el('div', { className: 'count' });
     return el('header', { className: 'over top' + (swap ? ' swap' : '') },
       el('h1', { style: { '--size': len < 34 ? 80 : len < 70 ? 64 : len < 110 ? 52 : 44 } }, text),
-      el('div', { className: 'side' }, s.q ? sideCount : null, el('div', {}, joinShort ? `Join at ${joinShort} with ` : 'Sample code ', el('b', {}, s.code))));
+      el('div', { className: 'side' }, s.q ? sideCount : null, el('div', {}, joinShort ? `Join at ${joinShort} with ` : 'Sample code ', el('b', {}, `${s.code.slice(0, 3)} ${s.code.slice(3)}`))));
   }
   const joinedText = () => { const n = stage.dots.size; return n === 0 ? 'Waiting for the first person' : n === 1 ? '1 person has joined' : `${n} people have joined`; };
   function counts() {
@@ -90,12 +90,13 @@ export function mountScreen(root, { send, join, close = () => {}, keys = true })
 
   // ---- scenes -----------------------------------------------------------------
   function lobby() {
-    stage.release(0.8, 0.2);
+    stage.release(0.9, 0.12); // low on the screen, to leave room for a large code and QR code
     layer.replaceChildren(el('section', { className: 'over lobby' },
-      el('div', {}, el('h1', {}, s.title), el('p', {}, joinShort ? `Go to ${joinShort} and enter` : 'Phones join with a code like'),
+      el('h1', { style: { '--size': s.title.length < 44 ? 68 : 48 } }, s.title),
+      el('div', { className: 'ways' }, el('div', {}, el('p', {}, joinShort ? `Go to ${joinShort} and enter` : 'Phones join with a code like'),
         el('div', { className: 'code', 'aria-label': s.code }, [...s.code].map(d => el('span', {}, d))),
         el('p', { className: 'joined' }, joinedText())),
-      ...(join ? [qrSvg(`${join}/j/${s.code}`)] : [])));
+      ...(join ? [qrSvg(`${join}/j/${s.code}`)] : []))));
     place = () => {};
   }
 
@@ -127,6 +128,7 @@ export function mountScreen(root, { send, join, close = () => {}, keys = true })
     if (scene === 'result' && !swap) { // the graph is already up and voting has just closed
       layer.querySelector('.top').replaceWith(header(q.text, false));
       stage.graph.closed = true;
+      everyFrame = result.frame; // the last votes may still be on their way in
       return;
     }
     if (!fromHold && !swap) stage.release();
@@ -135,7 +137,7 @@ export function mountScreen(root, { send, join, close = () => {}, keys = true })
     graph.id = q.graph;
     graph.setVotes([...votes]);
     graph.closed = closed;
-    if (fromHold) { stage.arc = null; q.graph === 'rings' ? stage.surround(hold.ring, graph) : stage.scatter(hold.ring); }
+    if (fromHold) { stage.arc = null; stage.scatter(hold.ring); }
     stage.setGraph(graph);
     const labels = q.options.map((o, i) => {
       const pct = el('b'), num = el('small'), node = el('div', { className: 'tip', style: { '--c': `var(--c${i})`, opacity: 0 } }, el('div', {}, pct, num), el('span', {}, o));
@@ -151,7 +153,7 @@ export function mountScreen(root, { send, join, close = () => {}, keys = true })
     place();
     document.fonts?.ready.then(() => place());
 
-    const many = votes.size, span = stage.calm ? 0 : many < 2 ? 0.4 : fromHold ? 3.2 : swap ? 1.6 : 1, wait = fromHold && q.graph !== 'rings' ? 0.4 : 0;
+    const many = votes.size, span = stage.calm ? 0 : many < 2 ? 0.4 : fromHold ? 3.2 : swap ? 1.6 : 1, wait = fromHold ? 0.4 : 0;
     if (many && span) graph.replay(span);
     let i = 0;
     for (const [n, v] of votes) {
@@ -161,7 +163,7 @@ export function mountScreen(root, { send, join, close = () => {}, keys = true })
       i++;
     }
 
-    everyFrame = () => {
+    everyFrame = result.frame = () => {
       const { n, counts } = graph.tally();
       graph.place(labels);
       graph.leads = labels.flatMap((l, a) => {

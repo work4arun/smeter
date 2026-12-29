@@ -1,6 +1,6 @@
 # SASMeter
 
-Live polls, word clouds and quizzes for company events. Everyone in the room is a dot on the big screen. When someone answers, their dot flies into the result. The host picks how each result is drawn, and can switch while people vote: Peaks, Rings, Threads, Live lines, Gauges, Proportion blocks or Single ring.
+Live polls, word clouds and quizzes for company events. Everyone in the room is a dot on the big screen. When someone answers, their dot flies into the result. The host picks how each result is drawn, and can switch while people vote: column, bar, pie, donut, line or area chart.
 
 ## Run it
 
